@@ -61,8 +61,10 @@ test.describe("sem sessão", () => {
     await expect(page.locator("#email")).toHaveValue("ninguem@vendaflow.invalid");
   });
 
-  test("health responde", async ({ request }) => {
-    expect((await request.get("/api/health")).status()).toBe(200);
+  test("health responde", async ({ page }) => {
+    // Pelo browser (e não pelo request do Playwright), para respeitar o proxy de rede quando existe.
+    const resposta = await page.goto("/api/health");
+    expect(resposta?.status()).toBe(200);
   });
 });
 

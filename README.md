@@ -18,6 +18,8 @@ MVP v1 (Blocos 3 e 4) concluído:
 
 **Bloco 4 (concluído):** os dados estão no Supabase, com login de um só utilizador (registo público desativado). Os produtos que estavam no navegador são enviados para a nuvem pelo aviso que aparece no painel e na lista; a cópia local só é apagada depois de confirmar.
 
+**Publicado em:** https://vendaflow-ten.vercel.app (cada push para o `main` publica uma nova versão).
+
 ## Stack
 
 - Next.js 16 (App Router)

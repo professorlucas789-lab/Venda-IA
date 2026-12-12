@@ -35,7 +35,7 @@ Quando o utilizador disser **"estou de volta"**, dar o ponto de situação: bloc
 | 2 | `CLAUDE.md`, README e AGENTS.md alinhados com o PRD | ✅ Concluído |
 | 3 | Produto + margem + CPA máximo + score, dados guardados no navegador, exportação/importação JSON | ✅ Concluído |
 | 4 | Supabase: base de dados, login de um utilizador, migração dos dados do navegador | ✅ Concluído (projeto `vendaflow`, eu-west-1) |
-| **4.1** | **Publicação na Vercel (projeto `vendaflow`, região dub1) + testes Playwright no repositório** | **→ Em curso** |
+| 4.1 | Publicação na Vercel (https://vendaflow-ten.vercel.app, região dub1, Node 22) + testes Playwright no repositório | ✅ Concluído |
 | **5** | **Oferta e copy (modelos primeiro, IA depois)** | **→ Próximo** |
 | 6 | Campanha e registo de resultados (CPA real, ROAS, lucro) | Pendente |
 | 7 | Melhorias: IA na análise, exportações, alertas | Pendente |
@@ -63,6 +63,13 @@ Feito em 12/12/2026 no projeto `vendaflow` (ref `dfoxwpntwqrhnlppjzjp`):
 4. URL e chave publicável em `.env.local` (fora do git; modelo em `.env.example`).
 
 Verificação: 0 alertas de segurança; RLS testado na base (dono, segundo utilizador, anónimo) e no browser (21 verificações a 375 px).
+
+### Publicação (Bloco 4.1)
+
+- Vercel: equipa `alberto-sapato`, projeto `vendaflow`, ligado ao GitHub. **Cada push para o `main` publica em produção.**
+- Endereço: https://vendaflow-ten.vercel.app (funções em `dub1`, junto ao Supabase em eu-west-1).
+- Variáveis na Vercel: só `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
+- Verificação: `E2E_BASE_URL=https://vendaflow-ten.vercel.app npm run test:e2e` (8/8 a 12/12/2026, com utilizadores de teste).
 
 ## Fora do âmbito (até aprovação explícita)
 
