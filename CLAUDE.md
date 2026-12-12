@@ -33,13 +33,13 @@ Quando o utilizador disser **"estou de volta"**, dar o ponto de situação: bloc
 | — | Módulo Aljucy Stock separado (outro negócio; ramo `backup/aljucy-stock`) | ✅ Concluído |
 | 1 | PRD do MVP | ✅ Aprovado |
 | 2 | `CLAUDE.md`, README e AGENTS.md alinhados com o PRD | ✅ Concluído |
-| **3** | **Produto + margem + CPA máximo + score, dados guardados no navegador, exportação/importação JSON** | **→ Próximo** |
-| 4 | Supabase: base de dados, login de um utilizador, migração dos dados do navegador | Pendente |
+| 3 | Produto + margem + CPA máximo + score, dados guardados no navegador, exportação/importação JSON | ✅ Concluído |
+| **4** | **Supabase: base de dados, login de um utilizador, migração dos dados do navegador** | **→ Próximo** |
 | 5 | Oferta e copy (modelos primeiro, IA depois) | Pendente |
 | 6 | Campanha e registo de resultados (CPA real, ROAS, lucro) | Pendente |
 | 7 | Melhorias: IA na análise, exportações, alertas | Pendente |
 
-Os critérios de aceitação do Bloco 3 estão na secção 9 do PRD.
+Os critérios de aceitação do Bloco 4 devem ser definidos e aprovados antes de começar.
 
 ## Fora do âmbito (até aprovação explícita)
 
@@ -76,21 +76,28 @@ Toda a lógica de cálculo fica em funções **puras** em `src/lib/`, com testes
 ```bash
 npm ci              # instalar dependências (respeita o package-lock)
 npm run dev         # desenvolvimento em http://localhost:3000
-npm run check       # lint + typecheck
+npm test            # testes automáticos (Vitest)
+npm run check       # lint + typecheck + testes
 npm run build       # build de produção
 ```
-
-No Bloco 3 será adicionado `npm test`, com testes das fórmulas.
 
 ## Definição de pronto (qualquer bloco)
 
 1. Critérios de aceitação do bloco verificados um a um.
-2. `npm run check` e `npm run build` sem erros (e `npm test`, quando existir).
+2. `npm run check` (inclui os testes) e `npm run build` sem erros.
 3. Sem referências mortas nem código comentado esquecido.
 4. README e este ficheiro atualizados se a estrutura ou o roadmap mudarem.
 5. Commit com mensagem clara em português e push para o GitHub.
 
 Nota: o `npm run build` reescreve o `next-env.d.ts`. Não fazer commit dessa alteração sozinha.
+
+## Onde está cada coisa
+
+- `src/lib/analise.ts`: margem, CPA máximo, score e decisão (funções puras, com testes)
+- `src/lib/validacao.ts`: validação do formulário e de ficheiros importados
+- `src/lib/armazenamento.ts`: formato de exportação/importação e fusão por id
+- `src/lib/use-produtos.ts`: leitura e escrita no `localStorage` (chave `vendaflow:produtos:v1`). Nunca escreve por cima de dados danificados.
+- `src/components/`: painel, lista, ficha e formulário de produto
 
 ## Backlog de sugestões
 
@@ -99,5 +106,6 @@ Nota: o `npm run build` reescreve o `next-env.d.ts`. Não fazer commit dessa alt
 | API oficial do WhatsApp (Cloud API) em vez da Z-API | 6 ou posterior | Registada |
 | Pagamentos adaptados a Angola (Multicaixa Express, etc.) | Só se o VendaFlow passar a SaaS | Registada |
 | Campo de moeda e câmbio para infoprodutos em BRL/USD | Depois do Bloco 4 | Registada |
-| Rever os pesos do score com dados reais (10–20 produtos) | Depois do Bloco 3 | Registada |
+| Rever os pesos do score com dados reais (10–20 produtos) | Depois de usar o Bloco 3 | Registada |
+| Testes automáticos de browser (Playwright) no repositório | Bloco 4 | Registada |
 | Aljucy Stock como projeto próprio, com dados persistentes | Outro repositório | A aguardar decisão do utilizador |

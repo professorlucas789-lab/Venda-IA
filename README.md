@@ -9,11 +9,14 @@ Fluxo: registar produto → margem por venda → CPA máximo → score de oportu
 
 ## Estado atual
 
-Fundação técnica concluída (Blocos 0 a 2). Os ecrãs existentes (`/` e `/dashboard`) ainda usam dados estáticos.
+MVP v1 (Bloco 3) concluído:
 
-**Próximo:** Bloco 3, com o registo de produtos, o cálculo de margem, CPA máximo e score, e os dados guardados no navegador.
+- **Painel** (`/`): produtos por estado, top 5 por score, registados recentemente
+- **Produtos** (`/produtos`): lista com pesquisa, filtros por tipo e estado, ordenação, exportação e importação JSON
+- **Registar e editar** (`/produtos/novo`, `/produtos/[id]/editar`): campos conforme o tipo, validação e pré-visualização em tempo real
+- **Ficha** (`/produtos/[id]`): margem, CPA máximo, score, decisão sugerida, alertas, composição do score e mudança de estado
 
-Ainda não há integrações com IA, Supabase, pagamentos, scraping ou WhatsApp. Cada uma tem o seu bloco no roadmap.
+Os dados ficam guardados **no navegador** (`localStorage`). Limpar os dados do site apaga-os, por isso convém exportar o JSON de vez em quando. O Supabase entra no Bloco 4.
 
 ## Stack
 
@@ -51,28 +54,33 @@ npm run build      # build de produção
 npm run start      # servidor de produção após build
 npm run lint       # validação ESLint
 npm run typecheck  # validação TypeScript
-npm run check      # lint + typecheck
+npm test           # testes automáticos (Vitest)
+npm run check      # lint + typecheck + testes
 ```
 
 ## Estrutura
 
 ```text
 docs/
-  PRD-MVP.md           # especificação aprovada do MVP
+  PRD-MVP.md               # especificação aprovada do MVP
 src/
   app/
+    page.tsx               # painel
+    produtos/              # lista, novo, [id], [id]/editar
+    dashboard/page.tsx     # endereço antigo: redireciona para /
     api/health/route.ts
-    dashboard/page.tsx
-    globals.css
-    layout.tsx
-    page.tsx
+    layout.tsx · globals.css
   components/
-    ui/button-link.tsx
+    painel.tsx
+    produtos/              # formulário, lista, ficha, edição
+    ui/                    # selos e avisos de armazenamento
   lib/
-    constants.ts
-    utils.ts
-  types/
-    index.ts
-CLAUDE.md              # regras, roadmap e backlog do projeto
-AGENTS.md              # resumo das regras para outros agentes
+    analise.ts             # margem, CPA máximo, score (com testes)
+    validacao.ts           # validação (com testes)
+    armazenamento.ts       # exportação/importação (com testes)
+    use-produtos.ts        # localStorage
+    formatacao.ts          # Kz, percentagens, rótulos
+  types/index.ts
+CLAUDE.md                  # regras, roadmap e backlog do projeto
+AGENTS.md                  # resumo das regras para outros agentes
 ```

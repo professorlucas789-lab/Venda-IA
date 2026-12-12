@@ -75,15 +75,3 @@ export type Analise = {
   alertas: Alerta[];
 };
 
-/** Tipos dos ecrãs estáticos atuais. Saem quando o painel passar a usar dados reais (Bloco 3B). */
-export type AppModule = {
-  title: string;
-  description: string;
-  status: "base" | "planeado" | "ativo";
-};
-
-export type MetricPreview = {
-  label: string;
-  value: string;
-  note: string;
-};
