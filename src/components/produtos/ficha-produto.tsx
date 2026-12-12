@@ -8,6 +8,7 @@ import { formatarData, formatarKz, formatarPercent, ROTULOS_CRITERIO, ROTULOS_ES
 import { apagarProduto, mudarEstado, useProdutos } from "@/lib/use-produtos";
 import { EstadoArmazenamentoAviso } from "@/components/ui/estado-armazenamento";
 import { SeloDecisao, SeloScore, SeloTipo } from "@/components/ui/selos";
+import { SecaoOfertas } from "@/components/ofertas/secao-ofertas";
 import { ESTADOS_PRODUTO, type CriterioScore, type EstadoProduto } from "@/types";
 
 function Detalhe({ rotulo, valor }: { rotulo: string; valor?: string }) {
@@ -41,6 +42,7 @@ export function FichaProduto({ id }: { id: string }) {
     );
   }
 
+  const ofertas = armazenamento.ofertas.filter((o) => o.produtoId === produto.id);
   const analise = analisarProduto(produto);
   const criterios = (Object.keys(analise.pesos) as CriterioScore[]).filter((c) => analise.pesos[c] > 0);
   const temCustosFisicos = produto.tipo !== "infoproduto";
@@ -157,6 +159,8 @@ export function FichaProduto({ id }: { id: string }) {
         )}
       </section>
 
+      <SecaoOfertas produto={produto} ofertas={ofertas} />
+
       <section className="grid gap-4 rounded-3xl border border-border bg-panel p-5 sm:p-6">
         <label htmlFor="estado" className="text-lg font-semibold">
           Estado
@@ -192,7 +196,11 @@ export function FichaProduto({ id }: { id: string }) {
         <button
           type="button"
           onClick={() => {
-            if (!window.confirm(`Apagar "${produto.nome}"? Esta ação não pode ser desfeita.`)) return;
+            const aviso =
+              ofertas.length > 0
+                ? `Apagar "${produto.nome}" e as suas ${ofertas.length} oferta(s)? Esta ação não pode ser desfeita.`
+                : `Apagar "${produto.nome}"? Esta ação não pode ser desfeita.`;
+            if (!window.confirm(aviso)) return;
             void executar(async () => {
               await apagarProduto(produto.id);
               router.push("/produtos");

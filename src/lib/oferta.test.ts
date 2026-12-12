@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calcularEconomiaOferta } from "@/lib/oferta";
+import { calcularEconomiaOferta, textoParaRevisao, ultimoWhatsapp } from "@/lib/oferta";
 import { produtoDeTeste } from "@/lib/teste-utils";
 
 // Produto base: preço 15.000, custo 5.000, entrega 2.000, taxa 70%.
@@ -48,5 +48,27 @@ describe("calcularEconomiaOferta", () => {
     expect(e.cpaMaximo).toBe(6_000);
     expect(e.custo).toBe(9_000);
     expect(e.precoPorUnidade).toBe(15_000);
+  });
+});
+
+describe("ultimoWhatsapp", () => {
+  it("devolve o número da oferta criada mais recentemente", () => {
+    expect(
+      ultimoWhatsapp([
+        { whatsapp: "244911111111", criadoEm: "2026-12-01T10:00:00.000Z" },
+        { whatsapp: "244922222222", criadoEm: "2026-12-10T10:00:00.000Z" },
+        { whatsapp: "244933333333", criadoEm: "2026-12-05T10:00:00.000Z" }
+      ])
+    ).toBe("244922222222");
+  });
+
+  it("sem ofertas devolve undefined", () => {
+    expect(ultimoWhatsapp([])).toBeUndefined();
+  });
+});
+
+describe("textoParaRevisao", () => {
+  it("junta as partes preenchidas e ignora as vazias", () => {
+    expect(textoParaRevisao(["a", undefined, "  ", "b"])).toBe("a\nb");
   });
 });

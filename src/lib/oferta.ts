@@ -46,3 +46,17 @@ export function calcularEconomiaOferta(
     alertas
   };
 }
+
+/** Número de WhatsApp da oferta mais recente (para pré-preencher a próxima). */
+export function ultimoWhatsapp(ofertas: Pick<Oferta, "whatsapp" | "criadoEm">[]): string | undefined {
+  let maisRecente: Pick<Oferta, "whatsapp" | "criadoEm"> | undefined;
+  for (const oferta of ofertas) {
+    if (!maisRecente || Date.parse(oferta.criadoEm) > Date.parse(maisRecente.criadoEm)) maisRecente = oferta;
+  }
+  return maisRecente?.whatsapp;
+}
+
+/** Texto completo de uma oferta, para procurar termos de risco da Meta. */
+export function textoParaRevisao(partes: (string | undefined)[]): string {
+  return partes.filter((p): p is string => Boolean(p && p.trim())).join("\n");
+}
