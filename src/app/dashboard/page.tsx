@@ -14,8 +14,8 @@ export default function DashboardPage() {
             Esta tela ainda usa dados estáticos. Serve como base visual e estrutural para receber produto, score, oferta e campanha.
           </p>
         </div>
-        <ButtonLink href="/aljucy-stock" variant="secondary">
-          Abrir Aljucy Stock
+        <ButtonLink href="/" variant="secondary">
+          Voltar ao início
         </ButtonLink>
       </header>
 

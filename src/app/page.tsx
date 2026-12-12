@@ -9,8 +9,8 @@ export default function Home() {
           <p className="text-sm font-semibold uppercase tracking-[0.28em] text-accent">VendaFlow</p>
           <p className="mt-1 text-sm text-muted">Base MVP</p>
         </div>
-        <ButtonLink href="/aljucy-stock" variant="secondary">
-          Abrir Aljucy Stock
+        <ButtonLink href="/dashboard" variant="secondary">
+          Abrir dashboard
         </ButtonLink>
       </nav>
 
@@ -26,7 +26,7 @@ export default function Home() {
             Fundação técnica para transformar ideias de afiliado em análises, ofertas, copies e planos de campanha com foco em Meta Ads e WhatsApp.
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <ButtonLink href="/aljucy-stock">Abrir módulo real</ButtonLink>
+            <ButtonLink href="/dashboard">Ver painel</ButtonLink>
             <ButtonLink href="#checklist" variant="ghost">
               Próximos passos
             </ButtonLink>

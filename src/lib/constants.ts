@@ -2,11 +2,6 @@ import type { AppModule, MetricPreview } from "@/types";
 
 export const appModules: AppModule[] = [
   {
-    title: "Aljucy Stock",
-    description: "Módulo funcional para registar rupturas, controlar teto cash diário e separar pedidos por fornecedor de crédito.",
-    status: "ativo"
-  },
-  {
     title: "Pesquisa de produto",
     description: "Entrada para cadastrar produto, promessa principal, preço, margem, prova e restrições comerciais.",
     status: "base"
