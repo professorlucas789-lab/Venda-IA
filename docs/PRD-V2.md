@@ -359,7 +359,7 @@ Identificados, **não resolvidos**. Cada um precisa de uma decisão do utilizado
 | # | Decisão | Opções | Impacto |
 |---|---|---|---|
 | D1 | Fornecedor e modelo de IA | **Decidido: Claude Opus 5.5** | Qualidade e custo por execução |
-| D2 | Orquestração dos agentes | Código próprio no servidor (rotas e filas) **ou** serviço gerido de agentes | Controlo, custo, dependência de fornecedor |
+| D2 | Orquestração dos agentes | **Decidido: código próprio** (rotas no servidor + fila no Supabase) | Controlo, custo, dependência de fornecedor |
 | D3 | Um utilizador ou vários clientes (C1) | **Decidido: só um (o dono)** | Modelo de dados, autenticação, faturação |
 | D4 | Fontes de dados de mercado (Minerador, Espião) | APIs pagas, ferramentas oficiais das plataformas, recolha manual assistida | Custo, fiabilidade, legalidade |
 | D5 | Pesos do VOI e cálculo da confiança | A calibrar | Qualidade das recomendações |
@@ -367,7 +367,7 @@ Identificados, **não resolvidos**. Cada um precisa de uma decisão do utilizado
 | D7 | Checkout e pagamentos | Pagamento na entrega (atual) / gateway local / gateway internacional | Viabilidade por país |
 | D8 | Geração de imagens e vídeo | Fornecedor de imagens; motor de *motion graphics* (secção 8); onde renderizar | Custo e infraestrutura |
 | D9 | Memória semântica no Brain | Só dados estruturados / pesquisa vetorial (pgvector) | Complexidade e custo |
-| D10 | Limites de custo | Por execução, por dia, por mês | Proteção financeira |
+| D10 | Limites de custo | **Decidido: $0,50 / $5 / $30** (execução / dia / mês) | Proteção financeira |
 | D11 | Máximo de reprocessamentos automáticos | Ex.: 3 por entregável | Custo em ciclo |
 | D12 | Score e VOI (C10) | Coexistir / convergir depois de dados reais | Consistência das decisões |
 | D13 | Registo de pedidos | Manual / importação / integração com WhatsApp | Qualidade das métricas reais |
@@ -446,7 +446,26 @@ A ordem das fases P1–P10 é uma proposta. Pode mudar com os resultados do MVP.
 | 12/12/2026 | **D1 — Modelo de IA: Claude Opus 5.5** (`claude-opus-5-5`) | Custo estimado de ~$0,04 a $0,07 por geração de textos (a medir no MVP-1) |
 | 12/12/2026 | **D3 — Um só utilizador** (o dono) | Resolve o conflito **C1**: não há clientes, planos nem faturação; o isolamento por `user_id` e o RLS mantêm-se como hoje |
 
-Ainda por decidir antes de o PRD ser aprovado: **D2** (orquestração), **D10** (limites de custo) e a confirmação dos conflitos C2–C11.
+| 12/12/2026 | **D2 — Orquestração: código próprio** (rotas no servidor da app + fila numa tabela do Supabase) | Sem serviço gerido de agentes no MVP; custo só dos tokens |
+| 12/12/2026 | **D10 — Limites de custo de IA: $0,50 por execução · $5 por dia · $30 por mês** | Verificados pela app; acima do limite, a execução para e pede autorização. Também se configura um limite mensal na conta da Anthropic |
+| 12/12/2026 | **Conflitos C2–C11 aceites** com a resolução da secção 11 (ver coluna "Resolução") | Ver abaixo |
+
+**Resolução dos conflitos (aceite a 12/12/2026):**
+
+| # | Resolução |
+|---|---|
+| C2 | Multi-país, idioma e moeda ficam para depois do MVP (P6). O MVP continua em Angola e Kz |
+| C3 | Pesquisa automática e scraping ficam para depois do MVP (P6) |
+| C4 | Meta Ads API **só em leitura** no MVP (MVP-4); a escrita (campanhas em pausa) fica para P1 |
+| C5 | Pagamentos e checkout ficam para depois do MVP (P7) |
+| C6 | WhatsApp continua só com links `wa.me` |
+| C7 | O registo manual de produtos mantém-se |
+| C8 | IA limitada aos 5 agentes do MVP (Arquiteto, Copywriter de Oferta, Copywriter de Conversa, Revisor, Analista Financeiro) e ao Monitor de Campanhas com dados manuais e de leitura |
+| C9 | A camada de servidor é aceite (MVP-0) |
+| C10 | O score e o VOI coexistem; a decisão de convergir fica para depois de haver dados reais |
+| C11 | O roadmap 5B / 6 / 7 é substituído pelas fases MVP-0 a MVP-4 e P1–P10 |
+
+Todas as condições da secção 15 estão cumpridas. O documento só passa a **aprovado** quando o utilizador o declarar expressamente.
 
 ## 15. Critérios de aprovação deste PRD
 
