@@ -40,7 +40,7 @@ Quando o utilizador disser **"estou de volta"**, dar o ponto de situação: bloc
 | 4.1 | Publicação na Vercel (https://vendaflow-ten.vercel.app, região dub1, Node 22) + testes Playwright no repositório | ✅ Concluído |
 | 5A | Ofertas e textos por modelos (sem IA), link `wa.me`, aviso de políticas Meta | ✅ Concluído |
 | 00A–00C | Auditoria, PRD-V2 (VendaFlow AI) aprovado, documentação alinhada | ✅ Concluído |
-| **MVP-0** | **Fundação: camada de servidor, segredos, limites de custo, registo de execuções, Brain v1** | **→ Próximo (critérios propostos abaixo, aguardam aprovação)** |
+| **MVP-0** | **Fundação: camada de servidor, segredos, limites de custo, registo de execuções, Brain v1** | **→ Em curso (ramo `mvp-0`; falta a chave da Anthropic para o teste real)** |
 | MVP-1 | Textos com IA (antigo 5B): Copywriter de Oferta, Copywriter de Conversa, Revisor, Analista Financeiro | Pendente |
 | MVP-2 | Resultados reais (antigo Bloco 6): campanhas, pedidos, receita recebida, CPA e ROAS reais | Pendente |
 | MVP-3 | Orquestração mínima: Arquiteto no Modo B | Pendente |
@@ -76,7 +76,7 @@ Decisões da V2 (PRD-V2, secção 14): modelo **Claude Opus 5.5** (`claude-opus-
 
 Regra da oferta: custo = custo do produto × quantidade + **uma** entrega; infoproduto usa sempre quantidade 1. O número de WhatsApp fica em cada oferta e é pré-preenchido com o da oferta mais recente.
 
-### Critérios de aceitação da fase MVP-0 (proposta — aguarda aprovação)
+### Critérios de aceitação da fase MVP-0 (aprovados a 12/12/2026)
 
 1. **Camada de servidor:** rotas `src/app/api/**` que exigem sessão válida (`getClaims`); sem sessão devolvem 401 e não chamam serviços pagos.
 2. **Segredos:** `ANTHROPIC_API_KEY` só no servidor (sem prefixo `NEXT_PUBLIC_`), na Vercel e em `.env.local`; documentada em `.env.example` sem valor. Verificado: a chave não aparece em nenhum ficheiro de `.next/static` nem no repositório.
@@ -111,7 +111,7 @@ Verificação: 0 alertas de segurança; RLS testado na base (dono, segundo utili
 
 - Vercel: equipa `alberto-sapato`, projeto `vendaflow`, ligado ao GitHub. **Cada push para o `main` publica em produção.**
 - Endereço: https://vendaflow-ten.vercel.app (funções em `dub1`, junto ao Supabase em eu-west-1).
-- Variáveis na Vercel: só `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
+- Variáveis na Vercel: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` e, a partir do MVP-0, `ANTHROPIC_API_KEY` (só servidor, marcada como Sensitive, colocada pelo utilizador).
 - Verificação: `E2E_BASE_URL=https://vendaflow-ten.vercel.app npm run test:e2e` (8/8 a 12/12/2026; 10/10 com as ofertas do Bloco 5A, com utilizadores de teste).
 
 ## Fora do âmbito (até aprovação explícita)
@@ -149,6 +149,7 @@ Toda a lógica de cálculo fica em funções **puras** em `src/lib/`, com testes
 - Componentes de servidor por padrão. Usar `"use client"` só quando houver interatividade real.
 - Lógica partilhada em `src/lib/`, tipos em `src/types/`, UI reutilizável em `src/components/`.
 - Interface em português, pensada para telemóvel (375 px de largura sem scroll horizontal).
+- **Simplicidade (PRD-V2, princípio 7):** cada decisão do utilizador = resumo claro (o quê, custo, risco) + um botão para aprovar. Valores por omissão sensatos, sem jargão, um passo principal por ecrã, erros que dizem o que fazer. Os critérios de cada fase incluem a verificação deste princípio.
 - Formatar valores em Kz com `Intl.NumberFormat("pt-AO", { currency: "AOA" })`.
 - Validar sempre as entradas do utilizador e mostrar erros claros. Nada de falhas silenciosas.
 - Não guardar segredos no código. Variáveis em `.env` (fora do git) e documentadas em `.env.example`.
@@ -184,11 +185,15 @@ Nota: o `npm run build` reescreve o `next-env.d.ts`. Não fazer commit dessa alt
 - `src/lib/armazenamento.ts`: formato de exportação/importação e fusão por id
 - `src/lib/use-produtos.ts`: leitura e escrita nas tabelas `produtos` e `ofertas` do Supabase; migração dos dados antigos do `localStorage` (chave `vendaflow:produtos:v1`), que só são apagados depois de o utilizador confirmar
 - `src/lib/supabase/`: configuração, cliente do navegador e conversão entre a tabela (snake_case) e os tipos `Produto` e `Oferta`
-- `src/proxy.ts`: exige sessão em todas as páginas exceto `/login` e `/api/health`
-- `supabase/migrations/`: SQL das tabelas `produtos` e `ofertas`, com RLS (`(select auth.uid()) = user_id`)
+- `src/proxy.ts`: exige sessão em todas as páginas exceto `/login` e `/api/health`; nas rotas `/api/*` sem sessão responde 401 em JSON
+- `src/lib/ia/`: IA (MVP-0). Funções puras com testes: `custos.ts` (preço por modelo, reserva, custo real com recursos), `limites.ts` ($0,50 / $5 / $30, fuso de Luanda), `erros.ts` (erros da Anthropic → mensagem e ação em português). Só servidor (`server-only`): `cliente.ts` (chave e SDK), `execucoes.ts`, `estado.ts`, `teste-ligacao.ts`
+- `src/lib/supabase/servidor.ts`: cliente do Supabase no servidor, com a sessão dos cookies
+- `src/app/api/ia/`: `teste-ligacao` (POST) e `estado` (GET), sempre com sessão
+- `src/app/assistente/` e `src/components/ia/`: página "Assistente de IA" (passos: chave, teste de ligação, limites)
+- `supabase/migrations/`: SQL das tabelas `produtos`, `ofertas` e, no MVP-0, `execucoes`, `entregaveis`, `preferencias` e `marcas`, todas com RLS (`(select auth.uid()) = user_id`)
 - `src/lib/oferta.ts`, `validacao-oferta.ts`, `copy.ts`, `politicas-meta.ts`, `whatsapp.ts`: lógica das ofertas (Bloco 5A), toda com testes
 - `src/components/`: painel, lista, ficha e formulário de produto; `ofertas/` com a secção, o formulário e a ficha da oferta
-- `e2e/`: testes de browser (`vendaflow.spec.ts`, `ofertas.spec.ts`, ajudas em `ajuda.ts`)
+- `e2e/`: testes de browser (`vendaflow.spec.ts`, `ofertas.spec.ts`, `assistente.spec.ts`, ajudas em `ajuda.ts`)
 
 ## Backlog de sugestões
 
@@ -201,5 +206,6 @@ Nota: o `npm run build` reescreve o `next-env.d.ts`. Não fazer commit dessa alt
 | Pausar projetos Supabase sem uso para reduzir custos | Decisão do utilizador | Registada |
 | Textos com IA (5B): escolher fornecedor, custo por geração e onde guardar a chave (só no servidor) | MVP-1 | Decidido: Opus 5.5, chave só no servidor, limites $0,50 / $5 / $30 |
 | Integrar o motor de vídeo `charlie947/motion-graphics-skills` | P5, depois de auditoria de licença, segurança e compatibilidade | Registada (não verificado) |
+| Ferramenta simples e amiga do utilizador: "com uma aprovação, a solução" | Todas as fases, a partir do MVP-0 | Aplicada como princípio 7 do PRD-V2 e regra do `CLAUDE.md` |
 | Comparar score atual e VOI com resultados reais | Depois de 10–20 produtos com resultados (MVP-2) | Registada |
 | Aljucy Stock como projeto próprio, com dados persistentes | Outro repositório | A aguardar decisão do utilizador |

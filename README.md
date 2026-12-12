@@ -20,7 +20,9 @@ MVP v1 (Blocos 3 e 4) concluído:
 
 **Bloco 4 (concluído):** os dados estão no Supabase, com login de um só utilizador (registo público desativado). Os produtos que estavam no navegador são enviados para a nuvem pelo aviso que aparece no painel e na lista; a cópia local só é apagada depois de confirmar.
 
-**Próximo:** VendaFlow AI (PRD-V2), fase MVP-0 — fundação de servidor, segredos, limites de custo e memória partilhada (Brain v1).
+- **Assistente de IA** (`/assistente`, MVP-0): passos simples para ligar a IA (chave, teste de ligação) e ver o gasto do dia e do mês face aos limites ($0,50 por pedido, $5 por dia, $30 por mês)
+
+**Em curso:** VendaFlow AI (PRD-V2), fase MVP-0 — fundação de servidor, segredos, limites de custo, registo de execuções e memória partilhada (Brain v1).
 
 **Publicado em:** https://vendaflow-ten.vercel.app (cada push para o `main` publica uma nova versão).
 
@@ -82,19 +84,23 @@ npm run test:e2e
 
 ```text
 docs/
-  PRD-MVP.md               # especificação aprovada do MVP
+  PRD-MVP.md               # especificação do MVP (regras de negócio da secção 5 em vigor)
+  PRD-V2.md                # especificação oficial do VendaFlow AI
 src/
   app/
     page.tsx               # painel
     login/page.tsx         # entrada (email e palavra-passe)
     produtos/              # lista, novo, [id], [id]/editar, [id]/ofertas/(nova|[ofertaId]|[ofertaId]/editar)
     dashboard/page.tsx     # endereço antigo: redireciona para /
+    assistente/page.tsx    # assistente de IA
     api/health/route.ts
+    api/ia/                # teste-ligacao (POST) e estado (GET), com sessão
     layout.tsx · globals.css
   components/
     painel.tsx
     produtos/              # formulário, lista, ficha, edição, migração local
     ofertas/               # secção na ficha, formulário, ficha da oferta (textos, Copiar, wa.me)
+    ia/                    # painel do assistente de IA (passos, teste de ligação, limites)
     sessao/                # formulário de login e navegação com "Sair"
     ui/                    # selos, campo de formulário, botão Copiar, avisos de armazenamento
   lib/
@@ -102,7 +108,8 @@ src/
     validacao.ts           # validação (com testes)
     armazenamento.ts       # exportação/importação (com testes)
     use-produtos.ts        # leitura e escrita no Supabase
-    supabase/              # config, cliente, mapeamento tabela ↔ Produto (com testes)
+    supabase/              # config, clientes do navegador e do servidor, mapeamento (com testes)
+    ia/                    # custos, limites e erros da IA (com testes); cliente e rotas só no servidor
     formatacao.ts          # Kz, percentagens, rótulos
     oferta.ts              # margem e CPA máximo da oferta (com testes)
     validacao-oferta.ts    # validação de ofertas (com testes)
@@ -110,8 +117,8 @@ src/
     politicas-meta.ts      # termos com risco de reprovação na Meta (com testes)
     whatsapp.ts            # números angolanos e links wa.me (com testes)
   types/index.ts
-  proxy.ts                 # exige sessão (exceto /login e /api/health)
-supabase/migrations/       # SQL das tabelas produtos e ofertas, com RLS
+  proxy.ts                 # exige sessão (exceto /login e /api/health); /api/* sem sessão → 401
+supabase/migrations/       # SQL das tabelas (produtos, ofertas, execucoes, entregaveis, preferencias, marcas), com RLS
 e2e/                       # testes de browser (Playwright)
 CLAUDE.md                  # regras, roadmap e backlog do projeto
 AGENTS.md                  # resumo das regras para outros agentes

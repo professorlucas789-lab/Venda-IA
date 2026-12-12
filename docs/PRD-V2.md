@@ -46,6 +46,13 @@ O utilizador continua sempre a ser quem decide. Os agentes preparam, propõem e 
 4. **Evolução, não reconstrução:** o que existe e funciona é preservado (secção 10).
 5. **Só os agentes necessários:** o Arquiteto ativa o mínimo de agentes para cada pedido, para controlar o custo.
 6. **Custos visíveis:** cada execução de agente regista o custo estimado. Há limites de gasto configuráveis.
+7. **Simples para o utilizador** (pedido do utilizador, 12/12/2026): a ferramenta resolve as dificuldades em vez de as criar.
+   - Cada decisão aparece como um **resumo claro** (o que vai acontecer, quanto custa, que risco tem), com **um botão para aprovar** e outro para pedir correção.
+   - Valores por omissão sensatos; o utilizador só preenche o que a ferramenta não consegue deduzir.
+   - Linguagem simples, sem jargão técnico; um passo principal por ecrã, pensado para telemóvel.
+   - Cada erro diz **o que aconteceu e o que fazer**, com o botão para resolver sempre que for possível.
+   - Configurações externas (contas, chaves, permissões da Meta) são feitas **uma vez**, com um guia passo a passo e uma lista que mostra o que já está pronto.
+   - Limite honesto: há passos que só o utilizador pode dar fora da ferramenta (criar contas, pagar, aprovações da Meta). A ferramenta guia esses passos, mas não os pode saltar. E a aprovação nunca é um clique "às cegas": o resumo mostra sempre o custo e o risco antes de aprovar.
 
 ### 2.3 Modos de operação
 
