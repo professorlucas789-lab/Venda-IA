@@ -1,25 +1,29 @@
 import { validarProduto } from "@/lib/validacao";
-import type { Produto } from "@/types";
+import { validarOferta } from "@/lib/validacao-oferta";
+import type { Oferta, Produto } from "@/types";
 
 /** Chave no localStorage. O sufixo de versão permite migrar o formato no futuro. */
 export const CHAVE_ARMAZENAMENTO = "vendaflow:produtos:v1";
-export const VERSAO_FORMATO = 1;
+/** v2 (Bloco 5A): inclui ofertas. Ficheiros v1 (só produtos) continuam a ser aceites. */
+export const VERSAO_FORMATO = 2;
 
 export type FicheiroExportacao = {
   app: "VendaFlow";
   versao: number;
   exportadoEm: string;
   produtos: Produto[];
+  ofertas: Oferta[];
 };
 
 export type ResultadoLeitura = {
   produtos: Produto[];
+  ofertas: Oferta[];
   /** Registos rejeitados, com o motivo, para mostrar ao utilizador. */
   invalidos: { indice: number; motivo: string }[];
 };
 
-export function criarExportacao(produtos: Produto[], agora = new Date()): FicheiroExportacao {
-  return { app: "VendaFlow", versao: VERSAO_FORMATO, exportadoEm: agora.toISOString(), produtos };
+export function criarExportacao(produtos: Produto[], ofertas: Oferta[] = [], agora = new Date()): FicheiroExportacao {
+  return { app: "VendaFlow", versao: VERSAO_FORMATO, exportadoEm: agora.toISOString(), produtos, ofertas };
 }
 
 export function nomeFicheiroExportacao(agora = new Date()): string {
@@ -65,25 +69,48 @@ export function lerProdutos(textoJson: string): ResultadoLeitura {
     produtos.push(resultado.valor);
   });
 
-  return { produtos, invalidos };
+  // Ofertas (formato v2). Só se aceitam ofertas de produtos que vêm no mesmo ficheiro.
+  const brutas = !Array.isArray(dados) && Array.isArray((dados as { ofertas?: unknown }).ofertas)
+    ? (dados as { ofertas: unknown[] }).ofertas
+    : [];
+  const ofertas: Oferta[] = [];
+  const idsProdutos = new Set(produtos.map((p) => p.id));
+  const idsOfertas = new Set<string>();
+  brutas.forEach((registo, i) => {
+    const indice = lista.length + i;
+    const resultado = validarOferta(registo);
+    if (!resultado.ok) {
+      invalidos.push({ indice, motivo: `Oferta: ${Object.values(resultado.erros).filter(Boolean).join(" ")}` });
+      return;
+    }
+    if (!idsProdutos.has(resultado.valor.produtoId)) {
+      invalidos.push({ indice, motivo: `Oferta "${resultado.valor.nome}" sem o produto correspondente no ficheiro.` });
+      return;
+    }
+    if (idsOfertas.has(resultado.valor.id)) {
+      invalidos.push({ indice, motivo: `Id de oferta repetido no ficheiro (${resultado.valor.id}).` });
+      return;
+    }
+    idsOfertas.add(resultado.valor.id);
+    ofertas.push(resultado.valor);
+  });
+
+  return { produtos, ofertas, invalidos };
 }
 
 /**
  * Junta os importados aos existentes. Com o mesmo id, fica a versão atualizada mais recentemente.
  * `alterados` lista só o que é preciso gravar (novos + mais recentes), para não reenviar tudo.
  */
-export function mesclarProdutos(existentes: Produto[], importados: Produto[]): {
-  produtos: Produto[];
-  alterados: Produto[];
-  novos: number;
-  atualizados: number;
-  ignorados: number;
-} {
-  const porId = new Map(existentes.map((produto) => [produto.id, produto]));
+export function mesclarRegistos<T extends { id: string; atualizadoEm: string }>(
+  existentes: T[],
+  importados: T[]
+): { registos: T[]; alterados: T[]; novos: number; atualizados: number; ignorados: number } {
+  const porId = new Map(existentes.map((registo) => [registo.id, registo]));
   let novos = 0;
   let atualizados = 0;
   let ignorados = 0;
-  const alterados: Produto[] = [];
+  const alterados: T[] = [];
 
   for (const importado of importados) {
     const atual = porId.get(importado.id);
@@ -100,5 +127,11 @@ export function mesclarProdutos(existentes: Produto[], importados: Produto[]): {
     }
   }
 
-  return { produtos: [...porId.values()], alterados, novos, atualizados, ignorados };
+  return { registos: [...porId.values()], alterados, novos, atualizados, ignorados };
+}
+
+/** Atalho para produtos (mantém o nome usado desde o Bloco 3). */
+export function mesclarProdutos(existentes: Produto[], importados: Produto[]) {
+  const { registos, ...resto } = mesclarRegistos(existentes, importados);
+  return { produtos: registos, ...resto };
 }

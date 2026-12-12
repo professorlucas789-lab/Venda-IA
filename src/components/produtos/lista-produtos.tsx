@@ -46,8 +46,9 @@ export function ListaProdutos() {
   }, [produtos, pesquisa, filtroTipo, filtroEstado, ordenacao]);
 
   function exportar() {
-    descarregarFicheiro(nomeFicheiroExportacao(), JSON.stringify(criarExportacao(produtos), null, 2));
-    setMensagem({ tipo: "ok", texto: `${produtos.length} produto(s) exportado(s).` });
+    const ofertas = armazenamento.estado === "pronto" ? armazenamento.ofertas : [];
+    descarregarFicheiro(nomeFicheiroExportacao(), JSON.stringify(criarExportacao(produtos, ofertas), null, 2));
+    setMensagem({ tipo: "ok", texto: `${produtos.length} produto(s) e ${ofertas.length} oferta(s) exportado(s).` });
   }
 
   async function importar(evento: ChangeEvent<HTMLInputElement>) {
@@ -59,6 +60,7 @@ export function ListaProdutos() {
     try {
       const resumo = await importarProdutos(await ficheiro.text());
       const partes = [`${resumo.novos} novo(s)`, `${resumo.atualizados} atualizado(s)`];
+      if (resumo.ofertas) partes.push(`${resumo.ofertas} oferta(s) gravada(s)`);
       if (resumo.ignorados) partes.push(`${resumo.ignorados} ignorado(s) por serem mais antigos`);
       if (resumo.invalidos) partes.push(`${resumo.invalidos} inválido(s) rejeitado(s)`);
       setMensagem({ tipo: resumo.invalidos ? "erro" : "ok", texto: `Importação concluída: ${partes.join(", ")}.` });
