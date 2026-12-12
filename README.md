@@ -30,7 +30,7 @@ As versões estão fixadas no `package.json`.
 
 ## Requisitos
 
-- Node.js 22 ou superior
+- Node.js 22 (o servidor na Vercel também usa a 22)
 - npm
 
 ## Como correr
