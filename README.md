@@ -16,6 +16,8 @@ MVP v1 (Blocos 3 e 4) concluído:
 - **Registar e editar** (`/produtos/novo`, `/produtos/[id]/editar`): campos conforme o tipo, validação e pré-visualização em tempo real
 - **Ficha** (`/produtos/[id]`): margem, CPA máximo, score, decisão sugerida, alertas, composição do score e mudança de estado
 
+- **Ofertas** (`/produtos/[id]/ofertas/…`, Bloco 5A): várias ofertas por produto (ângulo dor ou desejo, kits), margem e CPA máximo de cada oferta, textos gerados por modelos (headlines, anúncio curto e longo, mensagem de WhatsApp, guião de objeções) com botão Copiar, link `wa.me` e aviso de termos com risco na Meta
+
 **Bloco 4 (concluído):** os dados estão no Supabase, com login de um só utilizador (registo público desativado). Os produtos que estavam no navegador são enviados para a nuvem pelo aviso que aparece no painel e na lista; a cópia local só é apagada depois de confirmar.
 
 **Publicado em:** https://vendaflow-ten.vercel.app (cada push para o `main` publica uma nova versão).
@@ -83,15 +85,16 @@ src/
   app/
     page.tsx               # painel
     login/page.tsx         # entrada (email e palavra-passe)
-    produtos/              # lista, novo, [id], [id]/editar
+    produtos/              # lista, novo, [id], [id]/editar, [id]/ofertas/(nova|[ofertaId]|[ofertaId]/editar)
     dashboard/page.tsx     # endereço antigo: redireciona para /
     api/health/route.ts
     layout.tsx · globals.css
   components/
     painel.tsx
     produtos/              # formulário, lista, ficha, edição, migração local
+    ofertas/               # secção na ficha, formulário, ficha da oferta (textos, Copiar, wa.me)
     sessao/                # formulário de login e navegação com "Sair"
-    ui/                    # selos e avisos de armazenamento
+    ui/                    # selos, campo de formulário, botão Copiar, avisos de armazenamento
   lib/
     analise.ts             # margem, CPA máximo, score (com testes)
     validacao.ts           # validação (com testes)
@@ -99,9 +102,14 @@ src/
     use-produtos.ts        # leitura e escrita no Supabase
     supabase/              # config, cliente, mapeamento tabela ↔ Produto (com testes)
     formatacao.ts          # Kz, percentagens, rótulos
+    oferta.ts              # margem e CPA máximo da oferta (com testes)
+    validacao-oferta.ts    # validação de ofertas (com testes)
+    copy.ts                # textos por modelos, sem IA (com testes)
+    politicas-meta.ts      # termos com risco de reprovação na Meta (com testes)
+    whatsapp.ts            # números angolanos e links wa.me (com testes)
   types/index.ts
   proxy.ts                 # exige sessão (exceto /login e /api/health)
-supabase/migrations/       # SQL da tabela produtos com RLS
+supabase/migrations/       # SQL das tabelas produtos e ofertas, com RLS
 e2e/                       # testes de browser (Playwright)
 CLAUDE.md                  # regras, roadmap e backlog do projeto
 AGENTS.md                  # resumo das regras para outros agentes

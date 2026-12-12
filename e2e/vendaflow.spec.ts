@@ -1,36 +1,5 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
-
-const EMAIL = process.env.E2E_EMAIL;
-const PASSWORD = process.env.E2E_PASSWORD;
-const EMAIL_B = process.env.E2E_EMAIL_B;
-const PASSWORD_B = process.env.E2E_PASSWORD_B ?? PASSWORD;
-const RUN = Date.now().toString(36);
-
-async function semScrollHorizontal(page: Page) {
-  return page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
-}
-
-async function entrar(page: Page, email: string, password: string) {
-  await page.goto("/login");
-  await page.fill("#email", email);
-  await page.fill("#palavra-passe", password);
-  await page.getByRole("button", { name: "Entrar" }).click();
-  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
-}
-
-async function novaSessao(browser: Browser, email: string, password: string) {
-  const contexto = await browser.newContext({ viewport: { width: 375, height: 812 } });
-  const page = await contexto.newPage();
-  await entrar(page, email, password);
-  return { contexto, page };
-}
-
-async function apagarProduto(page: Page, url: string) {
-  page.once("dialog", (d) => d.accept());
-  await page.goto(url);
-  await page.getByRole("button", { name: "Apagar" }).click();
-  await page.waitForURL(/\/produtos$/);
-}
+import { expect, test } from "@playwright/test";
+import { apagarProduto, EMAIL, EMAIL_B, entrar, novaSessao, PASSWORD, PASSWORD_B, RUN, semScrollHorizontal } from "./ajuda";
 
 function produtoLocal(id: string, nome: string) {
   return {
