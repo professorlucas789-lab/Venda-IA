@@ -340,7 +340,7 @@ Identificados, **não resolvidos**. Cada um precisa de uma decisão do utilizado
 
 | # | PRD-MVP (aprovado) | V2 (proposto) | Natureza do conflito |
 |---|---|---|---|
-| C1 | Um só utilizador; sem várias contas | "Agência", com isolamento por utilizador | Continua só o dono, ou passa a ter clientes? Muda a autenticação, a faturação e o RLS |
+| C1 | Um só utilizador; sem várias contas | "Agência", com isolamento por utilizador | **Resolvido (12/12/2026): só o dono.** Sem clientes nem faturação |
 | C2 | Mercado: Angola, valores em Kz, +244 | Pesquisa por país, idioma e moeda | Modelo de dados e regras (CPA mínimo de 1.000 Kz) passam a depender da moeda |
 | C3 | Fora do âmbito: scraping e pesquisa automática de produtos | Espião e Minerador fazem pesquisa automática | Inversão direta de uma regra do PRD; implica riscos legais e de termos de uso |
 | C4 | Fora do âmbito: integração com a Meta Ads API | Gestor de Tráfego e Monitor usam a Meta Ads API | Inversão direta |
@@ -358,9 +358,9 @@ Identificados, **não resolvidos**. Cada um precisa de uma decisão do utilizado
 
 | # | Decisão | Opções | Impacto |
 |---|---|---|---|
-| D1 | Fornecedor e modelo de IA | Claude Opus 5.5 / Sonnet 5.5 / Haiku 5.5, ou outro | Qualidade e custo por execução |
+| D1 | Fornecedor e modelo de IA | **Decidido: Claude Opus 5.5** | Qualidade e custo por execução |
 | D2 | Orquestração dos agentes | Código próprio no servidor (rotas e filas) **ou** serviço gerido de agentes | Controlo, custo, dependência de fornecedor |
-| D3 | Um utilizador ou vários clientes (C1) | Manter um só / vários clientes | Modelo de dados, autenticação, faturação |
+| D3 | Um utilizador ou vários clientes (C1) | **Decidido: só um (o dono)** | Modelo de dados, autenticação, faturação |
 | D4 | Fontes de dados de mercado (Minerador, Espião) | APIs pagas, ferramentas oficiais das plataformas, recolha manual assistida | Custo, fiabilidade, legalidade |
 | D5 | Pesos do VOI e cálculo da confiança | A calibrar | Qualidade das recomendações |
 | D6 | Páginas de vendas | Geradas na própria app (Next.js) / construtor externo | Domínios, alojamento, manutenção |
@@ -438,7 +438,17 @@ A ordem das fases P1–P10 é uma proposta. Pode mudar com os resultados do MVP.
 
 ---
 
-## 14. Critérios de aprovação deste PRD
+## 14. Registo de decisões do utilizador
+
+| Data | Decisão | Efeito |
+|---|---|---|
+| 12/12/2026 | **MVP aceite** tal como proposto na secção 13.2 (Modo B para Meta Ads: MVP-0 a MVP-4) | O âmbito do MVP fica fechado; as fases P1–P10 continuam depois do MVP |
+| 12/12/2026 | **D1 — Modelo de IA: Claude Opus 5.5** (`claude-opus-5-5`) | Custo estimado de ~$0,04 a $0,07 por geração de textos (a medir no MVP-1) |
+| 12/12/2026 | **D3 — Um só utilizador** (o dono) | Resolve o conflito **C1**: não há clientes, planos nem faturação; o isolamento por `user_id` e o RLS mantêm-se como hoje |
+
+Ainda por decidir antes de o PRD ser aprovado: **D2** (orquestração), **D10** (limites de custo) e a confirmação dos conflitos C2–C11.
+
+## 15. Critérios de aprovação deste PRD
 
 Este documento só passa a **aprovado** quando o utilizador:
 1. Decidir os conflitos C1–C11, ou aceitar explicitamente que ficam para mais tarde.
