@@ -61,4 +61,13 @@ describe("mesclarProdutos", () => {
     expect(resultado.produtos[0].nome).toBe("Recente");
     expect(resultado.ignorados).toBe(1);
   });
+
+  it("alterados lista só os novos e os mais recentes (repetir não reenvia nada)", () => {
+    const novo = produtoDeTeste({ id: "b" });
+    const resultado = mesclarProdutos([antigo], [recente, novo]);
+    expect(resultado.alterados.map((p) => p.id).sort()).toEqual(["a", "b"]);
+    const repetido = mesclarProdutos(resultado.produtos, [recente, novo]);
+    expect(repetido.alterados).toHaveLength(0);
+    expect(repetido.ignorados).toBe(2);
+  });
 });

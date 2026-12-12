@@ -5,10 +5,24 @@ import { analisarProduto } from "@/lib/analise";
 import { formatarData, formatarKz, ROTULOS_ESTADO } from "@/lib/formatacao";
 import { useProdutos } from "@/lib/use-produtos";
 import { EstadoArmazenamentoAviso } from "@/components/ui/estado-armazenamento";
+import { MigracaoLocal } from "@/components/produtos/migracao-local";
 import { SeloDecisao, SeloScore } from "@/components/ui/selos";
 import { ESTADOS_PRODUTO } from "@/types";
 
+/**
+ * O aviso de migração fica fora do conteúdo: assim não é recriado (nem perde a mensagem de sucesso)
+ * quando a lista passa de vazia a preenchida depois do envio.
+ */
 export function Painel() {
+  return (
+    <>
+      <MigracaoLocal />
+      <ConteudoPainel />
+    </>
+  );
+}
+
+function ConteudoPainel() {
   const armazenamento = useProdutos();
   if (armazenamento.estado !== "pronto") return <EstadoArmazenamentoAviso estado={armazenamento} />;
 

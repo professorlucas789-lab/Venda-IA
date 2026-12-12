@@ -68,9 +68,13 @@ export function lerProdutos(textoJson: string): ResultadoLeitura {
   return { produtos, invalidos };
 }
 
-/** Junta os importados aos existentes. Com o mesmo id, fica a versão atualizada mais recentemente. */
+/**
+ * Junta os importados aos existentes. Com o mesmo id, fica a versão atualizada mais recentemente.
+ * `alterados` lista só o que é preciso gravar (novos + mais recentes), para não reenviar tudo.
+ */
 export function mesclarProdutos(existentes: Produto[], importados: Produto[]): {
   produtos: Produto[];
+  alterados: Produto[];
   novos: number;
   atualizados: number;
   ignorados: number;
@@ -79,19 +83,22 @@ export function mesclarProdutos(existentes: Produto[], importados: Produto[]): {
   let novos = 0;
   let atualizados = 0;
   let ignorados = 0;
+  const alterados: Produto[] = [];
 
   for (const importado of importados) {
     const atual = porId.get(importado.id);
     if (!atual) {
       novos++;
       porId.set(importado.id, importado);
+      alterados.push(importado);
     } else if (Date.parse(importado.atualizadoEm) > Date.parse(atual.atualizadoEm)) {
       atualizados++;
       porId.set(importado.id, importado);
+      alterados.push(importado);
     } else {
       ignorados++;
     }
   }
 
-  return { produtos: [...porId.values()], novos, atualizados, ignorados };
+  return { produtos: [...porId.values()], alterados, novos, atualizados, ignorados };
 }

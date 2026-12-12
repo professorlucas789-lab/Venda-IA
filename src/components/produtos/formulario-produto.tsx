@@ -105,7 +105,7 @@ export function FormularioProduto({ produto }: { produto?: Produto }) {
     return { ...propsTexto(nome), inputMode: "decimal" as const, autoComplete: "off" };
   }
 
-  function submeter(evento: FormEvent) {
+  async function submeter(evento: FormEvent) {
     evento.preventDefault();
     setErroGeral(null);
     const resultado = validarDadosProduto(campos);
@@ -118,13 +118,14 @@ export function FormularioProduto({ produto }: { produto?: Produto }) {
     setAGuardar(true);
     try {
       if (produto) {
-        atualizarProduto(produto.id, resultado.valor);
+        await atualizarProduto(produto.id, resultado.valor);
         router.push(`/produtos/${produto.id}`);
       } else {
-        const novo = criarProduto(resultado.valor);
+        const novo = await criarProduto(resultado.valor);
         router.push(`/produtos/${novo.id}`);
       }
     } catch (erro) {
+      // Os campos ficam como estavam: o utilizador só tem de tentar outra vez.
       setErroGeral((erro as Error).message);
       setAGuardar(false);
     }
