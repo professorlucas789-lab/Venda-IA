@@ -34,8 +34,8 @@ Quando o utilizador disser **"estou de volta"**, dar o ponto de situação: bloc
 | 1 | PRD do MVP | ✅ Aprovado |
 | 2 | `CLAUDE.md`, README e AGENTS.md alinhados com o PRD | ✅ Concluído |
 | 3 | Produto + margem + CPA máximo + score, dados guardados no navegador, exportação/importação JSON | ✅ Concluído |
-| **4** | **Supabase: base de dados, login de um utilizador, migração dos dados do navegador** | **→ Em curso** (código no ramo `bloco-4-supabase`; falta testar contra o projeto real) |
-| 5 | Oferta e copy (modelos primeiro, IA depois) | Pendente |
+| 4 | Supabase: base de dados, login de um utilizador, migração dos dados do navegador | ✅ Concluído (projeto `vendaflow`, eu-west-1) |
+| **5** | **Oferta e copy (modelos primeiro, IA depois)** | **→ Próximo** |
 | 6 | Campanha e registo de resultados (CPA real, ROAS, lucro) | Pendente |
 | 7 | Melhorias: IA na análise, exportações, alertas | Pendente |
 
@@ -54,10 +54,14 @@ Quando o utilizador disser **"estou de volta"**, dar o ponto de situação: bloc
 
 ### Configuração do Supabase (Bloco 4)
 
-1. Aplicar `supabase/migrations/20261212120000_criar_produtos.sql`.
-2. Authentication → Sign In / Providers: desativar "Allow new users to sign up".
-3. Authentication → Users → Add user: criar o utilizador do dono (a palavra-passe nunca passa pelo chat nem pelo git).
-4. Copiar o URL e a chave publicável para `.env.local` (ver `.env.example`).
+Feito em 12/12/2026 no projeto `vendaflow` (ref `dfoxwpntwqrhnlppjzjp`):
+
+1. Migração `supabase/migrations/20261212120000_criar_produtos.sql` aplicada.
+2. Registo público desativado (Authentication → Sign In / Providers).
+3. Utilizador do dono criado e confirmado (a palavra-passe nunca passa pelo chat nem pelo git).
+4. URL e chave publicável em `.env.local` (fora do git; modelo em `.env.example`).
+
+Verificação: 0 alertas de segurança; RLS testado na base (dono, segundo utilizador, anónimo) e no browser (21 verificações a 375 px).
 
 ## Fora do âmbito (até aprovação explícita)
 
