@@ -47,6 +47,14 @@ export async function proxy(request: NextRequest) {
   const caminho = request.nextUrl.pathname;
   const publica = ROTAS_PUBLICAS.some((rota) => caminho === rota || caminho.startsWith(`${rota}/`));
 
+  // Rotas da API: sem sessão respondem 401 em JSON (não redirecionam) e nunca chegam a serviços pagos.
+  if (!autenticado && caminho.startsWith("/api/")) {
+    return NextResponse.json(
+      { ok: false, erro: { codigo: "sem_sessao", mensagem: "Sessão terminada. Entre de novo." } },
+      { status: 401 }
+    );
+  }
+
   if (!autenticado && !publica) {
     const destino = request.nextUrl.clone();
     destino.pathname = "/login";

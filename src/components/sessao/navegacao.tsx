@@ -7,7 +7,8 @@ import { terminarSessao } from "@/lib/use-produtos";
 
 const ligacoes = [
   { href: "/", rotulo: "Painel" },
-  { href: "/produtos", rotulo: "Produtos" }
+  { href: "/produtos", rotulo: "Produtos" },
+  { href: "/assistente", rotulo: "IA" }
 ];
 
 export function Navegacao() {
