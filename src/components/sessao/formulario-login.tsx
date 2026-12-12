@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { clienteSupabase } from "@/lib/supabase/cliente";
 import { mensagemDeErro } from "@/lib/supabase/mapeamento";
@@ -18,7 +17,6 @@ const estiloCampo =
   "mt-2 w-full min-w-0 rounded-xl border border-border bg-background px-4 py-3 text-base text-foreground outline-none focus:border-accent";
 
 export function FormularioLogin({ seguinte }: { seguinte: string }) {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [palavraPasse, setPalavraPasse] = useState("");
   const [erro, setErro] = useState<string | null>(null);
@@ -35,9 +33,9 @@ export function FormularioLogin({ seguinte }: { seguinte: string }) {
     try {
       const { error } = await clienteSupabase().auth.signInWithPassword({ email: email.trim(), password: palavraPasse });
       if (error) throw error;
-      // refresh: o servidor passa a ver o cookie da sessão antes de mostrar a página seguinte.
-      router.replace(seguinte);
-      router.refresh();
+      // Navegação completa (e não router.replace): o router do Next guardou em cache o redirecionamento
+      // para /login feito antes de haver sessão, e voltaria a usá-lo.
+      window.location.assign(seguinte);
     } catch (e) {
       setErro(mensagemDeLogin(e));
       setAEntrar(false);

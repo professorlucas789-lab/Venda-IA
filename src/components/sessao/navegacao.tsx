@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { terminarSessao } from "@/lib/use-produtos";
 
@@ -12,7 +12,6 @@ const ligacoes = [
 
 export function Navegacao() {
   const caminho = usePathname();
-  const router = useRouter();
   const [aSair, setASair] = useState(false);
 
   if (caminho === "/login") return null;
@@ -22,9 +21,8 @@ export function Navegacao() {
     try {
       await terminarSessao();
     } finally {
-      // Mesmo sem rede, o cookie local é limpo pelo signOut; o proxy confirma no servidor.
-      router.replace("/login");
-      router.refresh();
+      // Navegação completa: limpa da memória do navegador as páginas e dados da sessão anterior.
+      window.location.replace("/login");
     }
   }
 
