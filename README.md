@@ -61,6 +61,17 @@ npm test           # testes automáticos (Vitest)
 npm run check      # lint + typecheck + testes
 ```
 
+## Testes de browser (Playwright)
+
+```bash
+npx playwright install chromium   # só na primeira vez
+npm run test:e2e
+```
+
+- Sem variáveis, faz o build, arranca a app na porta 3200 e corre os testes sem sessão.
+- `E2E_BASE_URL=https://…vercel.app` testa a versão publicada.
+- Os testes com sessão só correm com `E2E_EMAIL` e `E2E_PASSWORD` (e `E2E_EMAIL_B` para o isolamento entre utilizadores). Use **utilizadores de teste**, nunca a sua conta: os testes criam e apagam produtos.
+
 ## Estrutura
 
 ```text
@@ -89,6 +100,7 @@ src/
   types/index.ts
   proxy.ts                 # exige sessão (exceto /login e /api/health)
 supabase/migrations/       # SQL da tabela produtos com RLS
+e2e/                       # testes de browser (Playwright)
 CLAUDE.md                  # regras, roadmap e backlog do projeto
 AGENTS.md                  # resumo das regras para outros agentes
 ```

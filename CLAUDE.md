@@ -35,6 +35,7 @@ Quando o utilizador disser **"estou de volta"**, dar o ponto de situação: bloc
 | 2 | `CLAUDE.md`, README e AGENTS.md alinhados com o PRD | ✅ Concluído |
 | 3 | Produto + margem + CPA máximo + score, dados guardados no navegador, exportação/importação JSON | ✅ Concluído |
 | 4 | Supabase: base de dados, login de um utilizador, migração dos dados do navegador | ✅ Concluído (projeto `vendaflow`, eu-west-1) |
+| **4.1** | **Publicação na Vercel (projeto `vendaflow`, região dub1) + testes Playwright no repositório** | **→ Em curso** |
 | **5** | **Oferta e copy (modelos primeiro, IA depois)** | **→ Próximo** |
 | 6 | Campanha e registo de resultados (CPA real, ROAS, lucro) | Pendente |
 | 7 | Melhorias: IA na análise, exportações, alertas | Pendente |
@@ -101,6 +102,7 @@ npm run dev         # desenvolvimento em http://localhost:3000
 npm test            # testes automáticos (Vitest)
 npm run check       # lint + typecheck + testes
 npm run build       # build de produção
+npm run test:e2e    # testes de browser (Playwright); ver README para as variáveis E2E_*
 ```
 
 ## Definição de pronto (qualquer bloco)
@@ -132,7 +134,5 @@ Nota: o `npm run build` reescreve o `next-env.d.ts`. Não fazer commit dessa alt
 | Pagamentos adaptados a Angola (Multicaixa Express, etc.) | Só se o VendaFlow passar a SaaS | Registada |
 | Campo de moeda e câmbio para infoprodutos em BRL/USD | Depois do Bloco 4 | Registada |
 | Rever os pesos do score com dados reais (10–20 produtos) | Depois de usar o Bloco 3 | Registada |
-| Testes automáticos de browser (Playwright) no repositório | Bloco 4.1 | Registada |
-| Bloco 4.1: publicar na Vercel para usar no telemóvel | Depois do Bloco 4 | Proposta |
 | Pausar projetos Supabase sem uso para reduzir custos | Decisão do utilizador | Registada |
 | Aljucy Stock como projeto próprio, com dados persistentes | Outro repositório | A aguardar decisão do utilizador |
