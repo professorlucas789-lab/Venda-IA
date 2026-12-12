@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import { criarExportacao, lerProdutos, mesclarProdutos, nomeFicheiroExportacao } from "@/lib/armazenamento";
+import { produtoDeTeste } from "@/lib/teste-utils";
+
+describe("exportação e importação JSON", () => {
+  it("o que se exporta volta igual ao importar", () => {
+    const produtos = [
+      produtoDeTeste({ id: "a" }),
+      produtoDeTeste({
+        id: "b",
+        tipo: "infoproduto",
+        custoProduto: undefined,
+        custoEntrega: undefined,
+        taxaEntregaEfetiva: undefined,
+        comissaoPercent: 50
+      })
+    ];
+    const texto = JSON.stringify(criarExportacao(produtos));
+    expect(lerProdutos(texto)).toEqual({ produtos, invalidos: [] });
+  });
+
+  it("aceita também uma lista simples de produtos", () => {
+    const produtos = [produtoDeTeste()];
+    expect(lerProdutos(JSON.stringify(produtos)).produtos).toEqual(produtos);
+  });
+
+  it("lança erro claro para JSON inválido ou formato desconhecido", () => {
+    expect(() => lerProdutos("{ isto não é json")).toThrow("JSON válido");
+    expect(() => lerProdutos('{"outra": 1}')).toThrow("Formato não reconhecido");
+  });
+
+  it("aproveita os registos válidos e reporta os inválidos e os ids repetidos", () => {
+    const texto = JSON.stringify([
+      produtoDeTeste({ id: "a" }),
+      { ...produtoDeTeste({ id: "b" }), precoVenda: -5 },
+      produtoDeTeste({ id: "a" })
+    ]);
+    const resultado = lerProdutos(texto);
+    expect(resultado.produtos.map((p) => p.id)).toEqual(["a"]);
+    expect(resultado.invalidos.map((i) => i.indice)).toEqual([1, 2]);
+  });
+
+  it("gera um nome de ficheiro com a data", () => {
+    expect(nomeFicheiroExportacao(new Date("2026-12-12T08:00:00Z"))).toBe("vendaflow-produtos-2026-12-12.json");
+  });
+});
+
+describe("mesclarProdutos", () => {
+  const antigo = produtoDeTeste({ id: "a", nome: "Antigo", atualizadoEm: "2026-12-01T00:00:00.000Z" });
+  const recente = produtoDeTeste({ id: "a", nome: "Recente", atualizadoEm: "2026-12-10T00:00:00.000Z" });
+
+  it("acrescenta produtos novos", () => {
+    const resultado = mesclarProdutos([antigo], [produtoDeTeste({ id: "b" })]);
+    expect(resultado.produtos).toHaveLength(2);
+    expect(resultado.novos).toBe(1);
+  });
+
+  it("com o mesmo id, fica a versão mais recente", () => {
+    expect(mesclarProdutos([antigo], [recente]).produtos[0].nome).toBe("Recente");
+    const resultado = mesclarProdutos([recente], [antigo]);
+    expect(resultado.produtos[0].nome).toBe("Recente");
+    expect(resultado.ignorados).toBe(1);
+  });
+});
