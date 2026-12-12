@@ -1,32 +1,43 @@
 # VendaFlow
 
-Base web para o MVP VendaFlow: uma plataforma para pesquisar produtos, avaliar potencial de lucro, estruturar ofertas e preparar campanhas com foco em Meta Ads e WhatsApp.
+Ferramenta pessoal para decidir **que produtos vale a pena testar em tráfego pago** (Meta Ads → WhatsApp) e **quanto se pode pagar por venda** sem perder dinheiro. Cobre produtos físicos, suplementos e infoprodutos, com valores em Kz.
+
+Fluxo: registar produto → margem por venda → CPA máximo → score de oportunidade → decisão (testar / rever / descartar).
+
+- Especificação aprovada: [`docs/PRD-MVP.md`](docs/PRD-MVP.md)
+- Regras do projeto, roadmap e backlog: [`CLAUDE.md`](CLAUDE.md)
 
 ## Estado atual
 
-Esta pasta foi preparada como fundação técnica. Ainda não inclui integrações reais com IA, Supabase, pagamentos, scraping, Z-API ou envio de mensagens.
+Fundação técnica concluída (Blocos 0 a 2). Os ecrãs existentes (`/` e `/dashboard`) ainda usam dados estáticos.
+
+**Próximo:** Bloco 3, com o registo de produtos, o cálculo de margem, CPA máximo e score, e os dados guardados no navegador.
+
+Ainda não há integrações com IA, Supabase, pagamentos, scraping ou WhatsApp. Cada uma tem o seu bloco no roadmap.
 
 ## Stack
 
-- Next.js App Router
-- React
-- TypeScript
-- Tailwind CSS
+- Next.js 16 (App Router)
+- React 19
+- TypeScript (estrito)
+- Tailwind CSS 4
 - ESLint
+
+As versões estão fixadas no `package.json`.
 
 ## Requisitos
 
 - Node.js 22 ou superior
 - npm
 
-## Como rodar
+## Como correr
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
-Depois abra:
+Depois abrir:
 
 ```text
 http://localhost:3000
@@ -46,6 +57,8 @@ npm run check      # lint + typecheck
 ## Estrutura
 
 ```text
+docs/
+  PRD-MVP.md           # especificação aprovada do MVP
 src/
   app/
     api/health/route.ts
@@ -60,12 +73,6 @@ src/
     utils.ts
   types/
     index.ts
+CLAUDE.md              # regras, roadmap e backlog do projeto
+AGENTS.md              # resumo das regras para outros agentes
 ```
-
-## Escopo recomendado para a próxima etapa
-
-1. Definir o fluxo principal do MVP.
-2. Criar modelos de dados para produto, oferta, criativo e campanha.
-3. Implementar dashboard com dados mockados.
-4. Validar a UX antes de ligar integrações externas.
-5. Só depois conectar Supabase, IA, WhatsApp/Z-API ou automações.

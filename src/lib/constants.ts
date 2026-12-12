@@ -2,13 +2,13 @@ import type { AppModule, MetricPreview } from "@/types";
 
 export const appModules: AppModule[] = [
   {
-    title: "Pesquisa de produto",
-    description: "Entrada para cadastrar produto, promessa principal, preço, margem, prova e restrições comerciais.",
+    title: "Registo de produto",
+    description: "Registo manual de produtos físicos, suplementos e infoprodutos: preço, custos, comissão, promessa, público e restrições.",
     status: "base"
   },
   {
     title: "Score de oportunidade",
-    description: "Estrutura para pontuar demanda, margem, urgência, concorrência, risco e potencial de criativos.",
+    description: "Margem por venda, CPA máximo e score de 0 a 100 com sete critérios, mais a decisão sugerida: testar, rever ou descartar.",
     status: "planeado"
   },
   {
@@ -24,11 +24,11 @@ export const appModules: AppModule[] = [
 ];
 
 export const launchChecklist = [
-  "Confirmar o fluxo principal do MVP antes de criar banco de dados.",
-  "Criar formulário de produto com validação no servidor.",
-  "Definir fórmula inicial de score de oportunidade.",
-  "Criar dashboard com dados mockados e estados vazios.",
-  "Validar UX antes de conectar IA, WhatsApp ou APIs externas."
+  "Registar produtos físicos, suplementos e infoprodutos com os campos certos para cada tipo.",
+  "Calcular margem por venda e CPA máximo (taxa de entrega efetiva padrão: 70%).",
+  "Calcular o score de oportunidade (0–100) e sugerir testar, rever ou descartar.",
+  "Guardar os dados no navegador, com exportação e importação em JSON.",
+  "Validar os ecrãs no telemóvel antes de ligar o Supabase (Bloco 4)."
 ];
 
 export const metricsPreview: MetricPreview[] = [

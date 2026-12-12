@@ -1,6 +1,6 @@
 # PRD — VendaFlow MVP
 
-Versão 1.0 · Dezembro 2026 · Estado: **proposta, a aguardar aprovação**
+Versão 1.0 · Dezembro 2026 · Estado: **aprovado** (12/12/2026)
 
 ## 1. Objetivo
 
@@ -154,8 +154,8 @@ Para o WhatsApp, o MVP usa apenas links `wa.me` com mensagem pré-preenchida, se
 8. Utilizável no telemóvel (ecrã de 375 px de largura) sem scroll horizontal.
 9. `npm run check` e `npm run build` passam sem erros.
 
-## 10. Questões em aberto
+## 10. Decisões e questões em aberto
 
-1. **Moeda dos infoprodutos:** se forem vendidos em BRL ou USD (Hotmart, etc.), é preciso um campo de moeda e uma taxa de câmbio manual. Proposta: só Kz no v1, com conversão manual pelo utilizador.
-2. **Taxa de entrega efetiva padrão:** 70% é uma estimativa típica para pagamento na entrega. Deve ser ajustada com os teus dados reais.
-3. **Pesos do score:** são uma proposta inicial. Devem ser revistos depois de 10 a 20 produtos avaliados.
+1. **Moeda dos infoprodutos:** ✅ Decidido para o v1: só Kz. Se o produto for vendido em BRL ou USD, o utilizador converte à mão. Um campo de moeda com câmbio fica no backlog.
+2. **Taxa de entrega efetiva padrão:** ✅ Decidido: 70%, editável por produto.
+3. **Pesos do score:** em aberto. São uma proposta inicial. Devem ser revistos depois de 10 a 20 produtos avaliados.

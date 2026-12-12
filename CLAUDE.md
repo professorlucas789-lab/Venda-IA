@@ -1,0 +1,103 @@
+# VendaFlow — instruções do projeto
+
+Ferramenta **pessoal** (um só utilizador: o dono do projeto, afiliado e gestor de tráfego em Angola) para decidir que produtos vale a pena testar em tráfego pago e com que limite de custo por venda.
+
+- **Especificação oficial:** [`docs/PRD-MVP.md`](docs/PRD-MVP.md), **aprovada**. Em caso de dúvida, o PRD prevalece sobre este ficheiro e sobre o código.
+- Produtos: físicos, suplementos e infoprodutos, sempre com **registo manual**.
+- Valores em **Kz (AOA)**. Venda via Meta Ads → WhatsApp, muitas vezes com pagamento na entrega.
+
+## Comunicação
+
+- Responder **sempre em português**, de forma direta, técnica e sem elogios vazios.
+- Testar as ideias do utilizador e apontar riscos antes de as validar.
+- Em cada entrega, indicar: **onde estamos, o que falta, o próximo passo e o resultado esperado**.
+
+## Gestão do plano (obrigatório)
+
+O projeto avança por blocos, pela ordem do roadmap. **Sugestões feitas a meio de um bloco não são executadas de imediato.** O procedimento é:
+
+1. Registar a sugestão em "Backlog de sugestões" (abaixo).
+2. Analisar o impacto no plano.
+3. Indicar em que bloco deve entrar.
+4. Só implementar quando esse bloco chegar ou quando o utilizador o aprovar explicitamente.
+
+Antes de começar um bloco, definir **critérios de aceitação mensuráveis**. Um bloco só está concluído quando todos são verificados.
+
+Quando o utilizador disser **"estou de volta"**, dar o ponto de situação: bloco atual, roadmap e backlog.
+
+## Roadmap
+
+| Bloco | Entrega | Estado |
+|---|---|---|
+| 0 / 0.1 | Verificação técnica, vulnerabilidades corrigidas, versões fixadas | ✅ Concluído |
+| — | Módulo Aljucy Stock separado (outro negócio; ramo `backup/aljucy-stock`) | ✅ Concluído |
+| 1 | PRD do MVP | ✅ Aprovado |
+| 2 | `CLAUDE.md`, README e AGENTS.md alinhados com o PRD | ✅ Concluído |
+| **3** | **Produto + margem + CPA máximo + score, dados guardados no navegador, exportação/importação JSON** | **→ Próximo** |
+| 4 | Supabase: base de dados, login de um utilizador, migração dos dados do navegador | Pendente |
+| 5 | Oferta e copy (modelos primeiro, IA depois) | Pendente |
+| 6 | Campanha e registo de resultados (CPA real, ROAS, lucro) | Pendente |
+| 7 | Melhorias: IA na análise, exportações, alertas | Pendente |
+
+Os critérios de aceitação do Bloco 3 estão na secção 9 do PRD.
+
+## Fora do âmbito (até aprovação explícita)
+
+Não adicionar: scraping ou pesquisa automática de produtos, Meta Ads API, envio automático de WhatsApp (Z-API ou Cloud API), pagamentos, várias contas, IA real antes do Bloco 5, nem Supabase antes do Bloco 4.
+
+WhatsApp no MVP: apenas links `wa.me` com mensagem pré-preenchida.
+
+## Regras de negócio (resumo; detalhe no PRD, secção 5)
+
+- Margem física/suplemento = `preco_venda − custo_produto − custo_entrega`
+- Margem infoproduto = `preco_venda × comissao_percent / 100`
+- CPA máximo físico/suplemento = `margem × taxa_entrega_efetiva / 100` (padrão **70%**)
+- CPA máximo infoproduto = `margem`
+- Score 0–100 com 7 critérios ponderados. ≥70 testar · 50–69 rever · <50 descartar. Bloqueios automáticos para margem ≤ 0, CPA máximo < 1.000 Kz e suplementos com risco de políticas = 1.
+- Infoprodutos em moeda estrangeira: o utilizador converte para Kz à mão (v1).
+
+Toda a lógica de cálculo fica em funções **puras** em `src/lib/`, com testes automáticos. Os componentes não fazem contas.
+
+## Stack e padrões técnicos
+
+- Next.js 16 (App Router) · React 19 · TypeScript estrito · Tailwind CSS 4 · ESLint.
+- Versões **fixadas** no `package.json`. Não usar `latest`.
+- Node.js 22 (`engines`). Os tipos `@types/node` seguem a versão 22.
+- **Atenção:** esta versão do Next.js tem mudanças incompatíveis com versões anteriores. Antes de usar uma API do Next, confirmar em `node_modules/next/dist/docs/`.
+- Componentes de servidor por padrão. Usar `"use client"` só quando houver interatividade real.
+- Lógica partilhada em `src/lib/`, tipos em `src/types/`, UI reutilizável em `src/components/`.
+- Interface em português, pensada para telemóvel (375 px de largura sem scroll horizontal).
+- Formatar valores em Kz com `Intl.NumberFormat("pt-AO", { currency: "AOA" })`.
+- Validar sempre as entradas do utilizador e mostrar erros claros. Nada de falhas silenciosas.
+- Não guardar segredos no código. Variáveis em `.env` (fora do git) e documentadas em `.env.example`.
+
+## Comandos
+
+```bash
+npm ci              # instalar dependências (respeita o package-lock)
+npm run dev         # desenvolvimento em http://localhost:3000
+npm run check       # lint + typecheck
+npm run build       # build de produção
+```
+
+No Bloco 3 será adicionado `npm test`, com testes das fórmulas.
+
+## Definição de pronto (qualquer bloco)
+
+1. Critérios de aceitação do bloco verificados um a um.
+2. `npm run check` e `npm run build` sem erros (e `npm test`, quando existir).
+3. Sem referências mortas nem código comentado esquecido.
+4. README e este ficheiro atualizados se a estrutura ou o roadmap mudarem.
+5. Commit com mensagem clara em português e push para o GitHub.
+
+Nota: o `npm run build` reescreve o `next-env.d.ts`. Não fazer commit dessa alteração sozinha.
+
+## Backlog de sugestões
+
+| Sugestão | Bloco previsto | Estado |
+|---|---|---|
+| API oficial do WhatsApp (Cloud API) em vez da Z-API | 6 ou posterior | Registada |
+| Pagamentos adaptados a Angola (Multicaixa Express, etc.) | Só se o VendaFlow passar a SaaS | Registada |
+| Campo de moeda e câmbio para infoprodutos em BRL/USD | Depois do Bloco 4 | Registada |
+| Rever os pesos do score com dados reais (10–20 produtos) | Depois do Bloco 3 | Registada |
+| Aljucy Stock como projeto próprio, com dados persistentes | Outro repositório | A aguardar decisão do utilizador |

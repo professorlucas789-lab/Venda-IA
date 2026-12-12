@@ -1,45 +1,25 @@
 # Instruções do Projeto VendaFlow
 
-Atue em português direto e profissional. Priorize entregas pequenas, verificáveis e úteis para validação de negócio.
+As regras completas estão em [`CLAUDE.md`](CLAUDE.md) e a especificação aprovada em [`docs/PRD-MVP.md`](docs/PRD-MVP.md). Este ficheiro é um resumo para outros agentes (Codex, etc.). Em caso de conflito, prevalecem o PRD e o `CLAUDE.md`.
 
-## Escopo atual
+## Resumo
 
-Fundação web do MVP. Não adicionar integrações reais sem pedido explícito:
-
-- IA real
-- Supabase ou outro banco
-- pagamentos
-- scraping
-- Meta Ads API
-- WhatsApp/Z-API
-- autenticação real
-
-## Produto
-
-VendaFlow ajuda afiliados e gestores de tráfego a:
-
-- pesquisar produtos com potencial comercial;
-- avaliar margem, demanda e risco;
-- transformar produto em oferta;
-- gerar ângulos de copy e criativos;
-- preparar campanha para Meta Ads e WhatsApp.
+- Ferramenta pessoal (um só utilizador) para decidir que produtos testar em tráfego pago: registo manual → margem → CPA máximo → score → decisão.
+- Responder em português, de forma direta. Trabalhar por blocos, pela ordem do roadmap do `CLAUDE.md`.
+- Sugestões a meio de um bloco vão para o backlog. Não são implementadas sem aprovação.
+- Fora do âmbito sem aprovação explícita: scraping, Meta Ads API, envio automático de WhatsApp, pagamentos, várias contas, IA antes do Bloco 5, Supabase antes do Bloco 4.
 
 ## Padrões técnicos
 
-- Next.js App Router.
-- TypeScript estrito.
-- Componentes de servidor por padrão.
-- Componentes client-side apenas quando houver interatividade real.
-- Lógica compartilhada em `src/lib`.
-- Tipos em `src/types`.
-- UI reutilizável em `src/components`.
+- Next.js App Router, TypeScript estrito, Tailwind. Versões fixadas (sem `latest`).
+- Componentes de servidor por padrão; `"use client"` só com interatividade real.
+- Cálculos em funções puras em `src/lib/`, com testes. Tipos em `src/types/`. UI em `src/components/`.
 
 ## Antes de concluir mudanças
 
-Executar, quando as dependências estiverem instaladas:
-
 ```bash
 npm run check
+npm run build
 ```
 
 <!-- BEGIN:nextjs-agent-rules -->
