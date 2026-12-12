@@ -4,7 +4,7 @@ Ferramenta pessoal para decidir **que produtos vale a pena testar em tráfego pa
 
 Fluxo: registar produto → margem por venda → CPA máximo → score de oportunidade → decisão (testar / rever / descartar).
 
-- Especificação aprovada: [`docs/PRD-MVP.md`](docs/PRD-MVP.md)
+- Especificação aprovada: [`docs/PRD-V2.md`](docs/PRD-V2.md) (VendaFlow AI). Regras de negócio: secção 5 do [`docs/PRD-MVP.md`](docs/PRD-MVP.md)
 - Regras do projeto, roadmap e backlog: [`CLAUDE.md`](CLAUDE.md)
 
 ## Estado atual
@@ -19,6 +19,8 @@ MVP v1 (Blocos 3 e 4) concluído:
 - **Ofertas** (`/produtos/[id]/ofertas/…`, Bloco 5A): várias ofertas por produto (ângulo dor ou desejo, kits), margem e CPA máximo de cada oferta, textos gerados por modelos (headlines, anúncio curto e longo, mensagem de WhatsApp, guião de objeções) com botão Copiar, link `wa.me` e aviso de termos com risco na Meta
 
 **Bloco 4 (concluído):** os dados estão no Supabase, com login de um só utilizador (registo público desativado). Os produtos que estavam no navegador são enviados para a nuvem pelo aviso que aparece no painel e na lista; a cópia local só é apagada depois de confirmar.
+
+**Próximo:** VendaFlow AI (PRD-V2), fase MVP-0 — fundação de servidor, segredos, limites de custo e memória partilhada (Brain v1).
 
 **Publicado em:** https://vendaflow-ten.vercel.app (cada push para o `main` publica uma nova versão).
 

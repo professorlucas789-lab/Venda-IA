@@ -1,13 +1,13 @@
 # Instruções do Projeto VendaFlow
 
-As regras completas estão em [`CLAUDE.md`](CLAUDE.md) e a especificação aprovada em [`docs/PRD-MVP.md`](docs/PRD-MVP.md). Este ficheiro é um resumo para outros agentes (Codex, etc.). Em caso de conflito, prevalecem o PRD e o `CLAUDE.md`.
+As regras completas estão em [`CLAUDE.md`](CLAUDE.md) e a especificação aprovada em [`docs/PRD-V2.md`](docs/PRD-V2.md) (as regras de negócio continuam na secção 5 do [`docs/PRD-MVP.md`](docs/PRD-MVP.md)). Este ficheiro é um resumo para outros agentes (Codex, etc.). Em caso de conflito, prevalecem o PRD e o `CLAUDE.md`.
 
 ## Resumo
 
-- Ferramenta pessoal (um só utilizador) para decidir que produtos testar em tráfego pago: registo manual → margem → CPA máximo → score → decisão.
+- VendaFlow AI: agência digital multiagente de um só utilizador (o dono). Base atual: registo manual → margem → CPA máximo → score → decisão → ofertas. MVP da V2: Modo B (promover um produto) para Meta Ads.
 - Responder em português, de forma direta. Trabalhar por blocos, pela ordem do roadmap do `CLAUDE.md`.
 - Sugestões a meio de um bloco vão para o backlog. Não são implementadas sem aprovação.
-- Fora do âmbito sem aprovação explícita: scraping, Meta Ads API, envio automático de WhatsApp, pagamentos, várias contas, IA antes do Bloco 5B.
+- Fora do âmbito do MVP sem aprovação explícita: scraping e pesquisa automática, escrita na Meta Ads API (só leitura no MVP-4), envio automático de WhatsApp, pagamentos e checkout, várias contas, multi-país. Nenhum agente ativa campanhas nem gasta dinheiro sem autorização.
 
 ## Padrões técnicos
 

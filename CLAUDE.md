@@ -1,8 +1,10 @@
-# VendaFlow — instruções do projeto
+# VendaFlow AI — instruções do projeto
 
-Ferramenta **pessoal** (um só utilizador: o dono do projeto, afiliado e gestor de tráfego em Angola) para decidir que produtos vale a pena testar em tráfego pago e com que limite de custo por venda.
+Agência digital **multiagente** de **um só utilizador** (o dono do projeto, afiliado e gestor de tráfego em Angola). Transforma um pedido em ofertas, textos, campanhas e monitorização, sempre com aprovação humana. A base atual (produto → margem → CPA máximo → score → ofertas) mantém-se.
 
-- **Especificação oficial:** [`docs/PRD-MVP.md`](docs/PRD-MVP.md), **aprovada**. Em caso de dúvida, o PRD prevalece sobre este ficheiro e sobre o código.
+- **Especificação oficial:** [`docs/PRD-V2.md`](docs/PRD-V2.md), **aprovada a 12/12/2026**. Em caso de dúvida, o PRD prevalece sobre este ficheiro e sobre o código.
+- **Regras de negócio** (margem, CPA máximo, score, bloqueios): secção 5 do [`docs/PRD-MVP.md`](docs/PRD-MVP.md), **em vigor e sem alterações**. O PRD-MVP fica como histórico para o resto.
+- MVP da V2: **Modo B** (promover um produto) para **Meta Ads**, fases MVP-0 a MVP-4 (PRD-V2, secção 13.2).
 - Produtos: físicos, suplementos e infoprodutos, sempre com **registo manual**.
 - Valores em **Kz (AOA)**. Venda via Meta Ads → WhatsApp, muitas vezes com pagamento na entrega.
 
@@ -37,9 +39,15 @@ Quando o utilizador disser **"estou de volta"**, dar o ponto de situação: bloc
 | 4 | Supabase: base de dados, login de um utilizador, migração dos dados do navegador | ✅ Concluído (projeto `vendaflow`, eu-west-1) |
 | 4.1 | Publicação na Vercel (https://vendaflow-ten.vercel.app, região dub1, Node 22) + testes Playwright no repositório | ✅ Concluído |
 | 5A | Ofertas e textos por modelos (sem IA), link `wa.me`, aviso de políticas Meta | ✅ Concluído |
-| **5B** | **Textos com IA (a partir das ofertas do 5A)** | **→ Próximo (por planear)** |
-| 6 | Campanha e registo de resultados (CPA real, ROAS, lucro) | Pendente |
-| 7 | Melhorias: IA na análise, exportações, alertas | Pendente |
+| 00A–00C | Auditoria, PRD-V2 (VendaFlow AI) aprovado, documentação alinhada | ✅ Concluído |
+| **MVP-0** | **Fundação: camada de servidor, segredos, limites de custo, registo de execuções, Brain v1** | **→ Próximo (critérios propostos abaixo, aguardam aprovação)** |
+| MVP-1 | Textos com IA (antigo 5B): Copywriter de Oferta, Copywriter de Conversa, Revisor, Analista Financeiro | Pendente |
+| MVP-2 | Resultados reais (antigo Bloco 6): campanhas, pedidos, receita recebida, CPA e ROAS reais | Pendente |
+| MVP-3 | Orquestração mínima: Arquiteto no Modo B | Pendente |
+| MVP-4 | Meta Ads só em leitura: métricas e alertas (CPA, fadiga) | Pendente |
+| P1–P10 | Depois do MVP (PRD-V2, secção 13.3) | Pendente |
+
+Decisões da V2 (PRD-V2, secção 14): modelo **Claude Opus 5.5** (`claude-opus-5-5`); orquestração em **código próprio** (rotas no servidor + fila numa tabela do Supabase); **um só utilizador**; limites de custo de IA **$0,50 por execução · $5 por dia · $30 por mês**.
 
 ### Critérios de aceitação do Bloco 4
 
@@ -68,6 +76,26 @@ Quando o utilizador disser **"estou de volta"**, dar o ponto de situação: bloc
 
 Regra da oferta: custo = custo do produto × quantidade + **uma** entrega; infoproduto usa sempre quantidade 1. O número de WhatsApp fica em cada oferta e é pré-preenchido com o da oferta mais recente.
 
+### Critérios de aceitação da fase MVP-0 (proposta — aguarda aprovação)
+
+1. **Camada de servidor:** rotas `src/app/api/**` que exigem sessão válida (`getClaims`); sem sessão devolvem 401 e não chamam serviços pagos.
+2. **Segredos:** `ANTHROPIC_API_KEY` só no servidor (sem prefixo `NEXT_PUBLIC_`), na Vercel e em `.env.local`; documentada em `.env.example` sem valor. Verificado: a chave não aparece em nenhum ficheiro de `.next/static` nem no repositório.
+3. **Tabelas novas, só aditivas, com RLS** (dono, outro utilizador, anónimo testados na base) e 0 alertas de segurança:
+   - `execucoes`: agente, estado (`pendente`, `em_curso`, `concluida`, `falhou`, `bloqueada_por_limite`), modelo, tokens de entrada e saída, custo estimado em USD, erro, datas. Serve também de fila;
+   - `entregaveis`: tipo, oferta ou produto de origem, versão, conteúdo (jsonb), estado (`rascunho`, `em_revisao`, `aguarda_aprovacao`, `aprovado`, `corrigir`, `rejeitado`), comentário, tipo de validação (preferência, técnica, comercial);
+   - `preferencias` e `marcas` (Brain v1): texto, origem, validação, datas.
+4. **Limites de custo:** função pura que decide se uma execução pode correr ($0,50 / $5 / $30, por execução, dia e mês, a partir de `execucoes`), com testes de fronteira. Acima do limite, a execução fica `bloqueada_por_limite` e a interface mostra uma mensagem clara.
+5. **Custo estimado:** função pura de preço por modelo (Opus 5.5: $4 / $20 por milhão de tokens de entrada / saída), com testes.
+6. **Ligação à IA:** um teste de ligação, pedido pelo utilizador, faz uma chamada mínima ao Opus 5.5, grava a execução com tokens e custo (< $0,01) e mostra o resultado.
+7. **Erros com mensagem clara em português:** chave inválida (401), sem crédito, demasiados pedidos (429), serviço sobrecarregado (529), sem rede, tempo esgotado. Nunca falha em silêncio; a execução fica `falhou` com o motivo.
+8. **Preservação (PRD-V2, P1–P8):** os 130 testes unitários e os 10 de browser atuais continuam a passar; nenhuma fórmula nem coluna existente é alterada.
+9. **Qualidade:** check, build e testes novos (unitários e de browser a 375 px) passam no PC e em produção.
+
+**Dependências do utilizador para o MVP-0:**
+- conta em console.anthropic.com com crédito;
+- limite mensal de $30 na conta;
+- chave da API criada e colocada **diretamente** na Vercel como `ANTHROPIC_API_KEY`, nunca no chat.
+
 ### Configuração do Supabase (Bloco 4)
 
 Feito em 12/12/2026 no projeto `vendaflow` (ref `dfoxwpntwqrhnlppjzjp`):
@@ -88,11 +116,20 @@ Verificação: 0 alertas de segurança; RLS testado na base (dono, segundo utili
 
 ## Fora do âmbito (até aprovação explícita)
 
-Não adicionar: scraping ou pesquisa automática de produtos, Meta Ads API, envio automático de WhatsApp (Z-API ou Cloud API), pagamentos, várias contas, nem IA real antes do Bloco 5B.
+Âmbito do MVP da V2 (resolução dos conflitos C2–C11, PRD-V2 secção 14). Não adicionar sem aprovação explícita:
+- scraping ou pesquisa automática de produtos (fase P6);
+- multi-país, idioma ou moeda: o MVP continua em Angola e Kz (P6);
+- **escrita** na Meta Ads API: no MVP só leitura (MVP-4); campanhas em pausa só em P1;
+- pagamentos e checkout (P7);
+- envio automático de WhatsApp (Z-API ou Cloud API);
+- várias contas ou clientes;
+- agentes além dos do MVP (Arquiteto, Copywriter de Oferta, Copywriter de Conversa, Revisor, Analista Financeiro, Monitor de Campanhas).
 
-WhatsApp no MVP: apenas links `wa.me` com mensagem pré-preenchida.
+Regras inegociáveis (PRD-V2, 7.3): nenhum agente ativa campanhas, publica ou gasta dinheiro sem autorização explícita do utilizador; toda a execução respeita os limites de custo e fica registada.
 
-## Regras de negócio (resumo; detalhe no PRD, secção 5)
+WhatsApp: apenas links `wa.me` com mensagem pré-preenchida.
+
+## Regras de negócio (resumo; detalhe no PRD-MVP, secção 5 — em vigor na V2)
 
 - Margem física/suplemento = `preco_venda − custo_produto − custo_entrega`
 - Margem infoproduto = `preco_venda × comissao_percent / 100`
@@ -115,6 +152,9 @@ Toda a lógica de cálculo fica em funções **puras** em `src/lib/`, com testes
 - Formatar valores em Kz com `Intl.NumberFormat("pt-AO", { currency: "AOA" })`.
 - Validar sempre as entradas do utilizador e mostrar erros claros. Nada de falhas silenciosas.
 - Não guardar segredos no código. Variáveis em `.env` (fora do git) e documentadas em `.env.example`.
+- Segredos (chave de IA, tokens da Meta) **só no servidor**: nunca com prefixo `NEXT_PUBLIC_`, nunca no navegador, nunca no Brain em texto simples.
+- Chamadas à IA só em rotas do servidor protegidas por sessão, sempre com verificação prévia dos limites de custo e registo em `execucoes`.
+- Afirmações sobre o mercado geradas por IA levam fonte e data; sem fonte, são marcadas como "não verificado".
 
 ## Comandos
 
@@ -154,10 +194,12 @@ Nota: o `npm run build` reescreve o `next-env.d.ts`. Não fazer commit dessa alt
 
 | Sugestão | Bloco previsto | Estado |
 |---|---|---|
-| API oficial do WhatsApp (Cloud API) em vez da Z-API | 6 ou posterior | Registada |
-| Pagamentos adaptados a Angola (Multicaixa Express, etc.) | Só se o VendaFlow passar a SaaS | Registada |
-| Campo de moeda e câmbio para infoprodutos em BRL/USD | Depois do Bloco 4 | Registada |
+| API oficial do WhatsApp (Cloud API) em vez da Z-API | Depois do MVP da V2 | Registada |
+| Pagamentos adaptados a Angola (Multicaixa Express, etc.) | P7 (decisão D7 do PRD-V2) | Registada |
+| Campo de moeda e câmbio para infoprodutos em BRL/USD | P6 (multi-moeda, PRD-V2) | Registada |
 | Rever os pesos do score com dados reais (10–20 produtos) | Depois de usar o Bloco 3 | Registada |
 | Pausar projetos Supabase sem uso para reduzir custos | Decisão do utilizador | Registada |
-| Textos com IA (5B): escolher fornecedor, custo por geração e onde guardar a chave (só no servidor) | 5B | Registada |
+| Textos com IA (5B): escolher fornecedor, custo por geração e onde guardar a chave (só no servidor) | MVP-1 | Decidido: Opus 5.5, chave só no servidor, limites $0,50 / $5 / $30 |
+| Integrar o motor de vídeo `charlie947/motion-graphics-skills` | P5, depois de auditoria de licença, segurança e compatibilidade | Registada (não verificado) |
+| Comparar score atual e VOI com resultados reais | Depois de 10–20 produtos com resultados (MVP-2) | Registada |
 | Aljucy Stock como projeto próprio, com dados persistentes | Outro repositório | A aguardar decisão do utilizador |
