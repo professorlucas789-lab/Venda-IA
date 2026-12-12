@@ -7,7 +7,7 @@ As regras completas estão em [`CLAUDE.md`](CLAUDE.md) e a especificação aprov
 - Ferramenta pessoal (um só utilizador) para decidir que produtos testar em tráfego pago: registo manual → margem → CPA máximo → score → decisão.
 - Responder em português, de forma direta. Trabalhar por blocos, pela ordem do roadmap do `CLAUDE.md`.
 - Sugestões a meio de um bloco vão para o backlog. Não são implementadas sem aprovação.
-- Fora do âmbito sem aprovação explícita: scraping, Meta Ads API, envio automático de WhatsApp, pagamentos, várias contas, IA antes do Bloco 5, Supabase antes do Bloco 4.
+- Fora do âmbito sem aprovação explícita: scraping, Meta Ads API, envio automático de WhatsApp, pagamentos, várias contas, IA antes do Bloco 5B.
 
 ## Padrões técnicos
 

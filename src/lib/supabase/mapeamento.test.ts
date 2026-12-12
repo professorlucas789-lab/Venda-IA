@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { linhaParaProduto, mensagemDeErro, produtoParaLinha } from "@/lib/supabase/mapeamento";
-import { produtoDeTeste } from "@/lib/teste-utils";
+import { linhaParaOferta, linhaParaProduto, mensagemDeErro, ofertaParaLinha, produtoParaLinha } from "@/lib/supabase/mapeamento";
+import { ofertaDeTeste, produtoDeTeste } from "@/lib/teste-utils";
 
 describe("produtoParaLinha / linhaParaProduto", () => {
   it("ida e volta devolve o mesmo produto (físico)", () => {
@@ -60,5 +60,23 @@ describe("mensagemDeErro", () => {
   });
   it("outros erros mostram o texto original", () => {
     expect(mensagemDeErro(new Error("algo estranho"))).toBe("Erro inesperado: algo estranho");
+  });
+});
+
+describe("ofertaParaLinha / linhaParaOferta", () => {
+  it("ida e volta devolve a mesma oferta", () => {
+    const oferta = ofertaDeTeste({ bonus: "Touca", mensagemWhatsapp: "Quero o kit" });
+    expect(linhaParaOferta(ofertaParaLinha(oferta))).toEqual({ ok: true, valor: oferta });
+  });
+
+  it("preço numeric em texto e datas do Postgres", () => {
+    const linha = { ...ofertaParaLinha(ofertaDeTeste()), preco_oferta: "25000.00", criado_em: "2026-12-12T10:00:00+00:00" };
+    const r = linhaParaOferta(linha);
+    expect(r.ok && r.valor.precoOferta).toBe(25000);
+    expect(r.ok && r.valor.criadoEm).toBe("2026-12-12T10:00:00.000Z");
+  });
+
+  it("rejeita linhas inválidas", () => {
+    expect(linhaParaOferta({ ...ofertaParaLinha(ofertaDeTeste()), angulo: "outro" }).ok).toBe(false);
   });
 });

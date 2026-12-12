@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { criarExportacao, lerProdutos, mesclarProdutos, nomeFicheiroExportacao } from "@/lib/armazenamento";
-import { produtoDeTeste } from "@/lib/teste-utils";
+import { ofertaDeTeste, produtoDeTeste } from "@/lib/teste-utils";
 
 describe("exportação e importação JSON", () => {
   it("o que se exporta volta igual ao importar", () => {
@@ -16,7 +16,7 @@ describe("exportação e importação JSON", () => {
       })
     ];
     const texto = JSON.stringify(criarExportacao(produtos));
-    expect(lerProdutos(texto)).toEqual({ produtos, invalidos: [] });
+    expect(lerProdutos(texto)).toEqual({ produtos, ofertas: [], invalidos: [] });
   });
 
   it("aceita também uma lista simples de produtos", () => {
@@ -69,5 +69,31 @@ describe("mesclarProdutos", () => {
     const repetido = mesclarProdutos(resultado.produtos, [recente, novo]);
     expect(repetido.alterados).toHaveLength(0);
     expect(repetido.ignorados).toBe(2);
+  });
+});
+
+describe("exportação com ofertas (formato v2)", () => {
+  it("exporta e volta a ler produtos e ofertas", () => {
+    const texto = JSON.stringify(criarExportacao([produtoDeTeste()], [ofertaDeTeste()]));
+    const r = lerProdutos(texto);
+    expect(r.produtos).toHaveLength(1);
+    expect(r.ofertas).toEqual([ofertaDeTeste()]);
+    expect(r.invalidos).toEqual([]);
+  });
+
+  it("ficheiros v1 (sem ofertas) continuam a funcionar", () => {
+    const r = lerProdutos(JSON.stringify({ app: "VendaFlow", versao: 1, produtos: [produtoDeTeste()] }));
+    expect(r.produtos).toHaveLength(1);
+    expect(r.ofertas).toEqual([]);
+  });
+
+  it("rejeita ofertas sem produto no ficheiro e ofertas inválidas", () => {
+    const texto = JSON.stringify({
+      produtos: [produtoDeTeste()],
+      ofertas: [ofertaDeTeste({ id: "o1" }), ofertaDeTeste({ id: "o2", produtoId: "outro" }), { id: "o3" }]
+    });
+    const r = lerProdutos(texto);
+    expect(r.ofertas.map((o) => o.id)).toEqual(["o1"]);
+    expect(r.invalidos).toHaveLength(2);
   });
 });

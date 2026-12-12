@@ -1,5 +1,6 @@
 import { validarProduto, type ResultadoValidacao } from "@/lib/validacao";
-import type { Produto } from "@/types";
+import { validarOferta } from "@/lib/validacao-oferta";
+import type { Oferta, Produto } from "@/types";
 
 /** Linha da tabela public.produtos (ver supabase/migrations). */
 export type LinhaProduto = {
@@ -75,6 +76,82 @@ export function linhaParaProduto(linha: LinhaProduto): ResultadoValidacao<Produt
   if (!resultado.ok) return resultado;
   // O Postgres devolve "2026-12-12T10:00:00+00:00"; normaliza-se para o formato da app (…Z),
   // para que ordenar por data como texto continue correto.
+  return {
+    ok: true,
+    valor: {
+      ...resultado.valor,
+      criadoEm: new Date(resultado.valor.criadoEm).toISOString(),
+      atualizadoEm: new Date(resultado.valor.atualizadoEm).toISOString()
+    }
+  };
+}
+
+// ——— Ofertas ———
+
+/** Linha da tabela public.ofertas (ver supabase/migrations). */
+export type LinhaOferta = {
+  id: string;
+  produto_id: string;
+  nome: string;
+  angulo: string;
+  headline: string;
+  promessa: string;
+  bonus: string | null;
+  garantia: string | null;
+  preco_oferta: number | string;
+  quantidade: number;
+  pagamento_na_entrega: boolean;
+  objecoes: unknown;
+  whatsapp: string;
+  mensagem_whatsapp: string | null;
+  criado_em: string;
+  atualizado_em: string;
+};
+
+export const COLUNAS_OFERTA =
+  "id,produto_id,nome,angulo,headline,promessa,bonus,garantia,preco_oferta,quantidade,pagamento_na_entrega,objecoes,whatsapp,mensagem_whatsapp,criado_em,atualizado_em";
+
+export function ofertaParaLinha(oferta: Oferta): LinhaOferta {
+  return {
+    id: oferta.id,
+    produto_id: oferta.produtoId,
+    nome: oferta.nome,
+    angulo: oferta.angulo,
+    headline: oferta.headline,
+    promessa: oferta.promessa,
+    bonus: oferta.bonus ?? null,
+    garantia: oferta.garantia ?? null,
+    preco_oferta: oferta.precoOferta,
+    quantidade: oferta.quantidade,
+    pagamento_na_entrega: oferta.pagamentoNaEntrega,
+    objecoes: oferta.objecoes,
+    whatsapp: oferta.whatsapp,
+    mensagem_whatsapp: oferta.mensagemWhatsapp ?? null,
+    criado_em: oferta.criadoEm,
+    atualizado_em: oferta.atualizadoEm
+  };
+}
+
+export function linhaParaOferta(linha: LinhaOferta): ResultadoValidacao<Oferta> {
+  const resultado = validarOferta({
+    id: linha.id,
+    produtoId: linha.produto_id,
+    nome: linha.nome,
+    angulo: linha.angulo,
+    headline: linha.headline,
+    promessa: linha.promessa,
+    bonus: linha.bonus ?? undefined,
+    garantia: linha.garantia ?? undefined,
+    precoOferta: linha.preco_oferta,
+    quantidade: linha.quantidade,
+    pagamentoNaEntrega: linha.pagamento_na_entrega,
+    objecoes: linha.objecoes,
+    whatsapp: linha.whatsapp,
+    mensagemWhatsapp: linha.mensagem_whatsapp ?? undefined,
+    criadoEm: linha.criado_em,
+    atualizadoEm: linha.atualizado_em
+  });
+  if (!resultado.ok) return resultado;
   return {
     ok: true,
     valor: {

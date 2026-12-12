@@ -75,3 +75,48 @@ export type Analise = {
   alertas: Alerta[];
 };
 
+
+// ——— Ofertas (Bloco 5A, PRD 4.3) ———
+
+export const ANGULOS_OFERTA = ["dor", "desejo"] as const;
+export type AnguloOferta = (typeof ANGULOS_OFERTA)[number];
+
+export type Objecao = { objecao: string; resposta: string };
+
+export type Oferta = {
+  id: string;
+  produtoId: string;
+  /** Rótulo curto para distinguir ofertas do mesmo produto (ex.: "Kit 2 · dor"). */
+  nome: string;
+  angulo: AnguloOferta;
+  headline: string;
+  promessa: string;
+  bonus?: string;
+  garantia?: string;
+  /** Preço total da oferta, em Kz. */
+  precoOferta: number;
+  /** Unidades incluídas (kits "compre 2"). Infoprodutos: sempre 1. */
+  quantidade: number;
+  /** Mostrar "pague na entrega" nos textos (físico e suplemento). */
+  pagamentoNaEntrega: boolean;
+  objecoes: Objecao[];
+  /** Número no formato internacional, só dígitos: 2449XXXXXXXX. */
+  whatsapp: string;
+  /** Mensagem inicial do cliente. Vazia: usa-se a gerada pelo modelo. */
+  mensagemWhatsapp?: string;
+  criadoEm: string;
+  atualizadoEm: string;
+};
+
+export type EconomiaOferta = {
+  /** Custo total da oferta (produto × quantidade + uma entrega). */
+  custo: number;
+  margem: number;
+  margemPercent: number;
+  cpaMaximo: number;
+  /** Preço por unidade da oferta. */
+  precoPorUnidade: number;
+  /** Desconto por unidade face ao preço normal do produto (0,2 = 20%). Negativo = mais caro. */
+  descontoPorUnidade: number;
+  alertas: Alerta[];
+};

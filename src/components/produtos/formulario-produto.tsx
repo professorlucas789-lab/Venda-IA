@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent } from "react";
 import { analisarProduto, TAXA_ENTREGA_PADRAO } from "@/lib/analise";
 import { AJUDA_CRITERIO, formatarKz, ROTULOS_CRITERIO, ROTULOS_ESTADO, ROTULOS_TIPO } from "@/lib/formatacao";
 import { atualizarProduto, criarProduto } from "@/lib/use-produtos";
 import { validarDadosProduto, type ErrosValidacao } from "@/lib/validacao";
+import { Campo, estiloCampo } from "@/components/ui/campo";
 import { SeloDecisao, SeloScore } from "@/components/ui/selos";
 import { CRITERIOS_AVALIADOS, ESTADOS_PRODUTO, TIPOS_PRODUTO, type Produto, type TipoProduto } from "@/types";
 
@@ -33,38 +34,6 @@ function camposIniciais(produto?: Produto): Campos {
     campos[`avaliacao.${criterio}`] = String(produto?.avaliacao[criterio] ?? 3);
   }
   return campos;
-}
-
-const estiloCampo =
-  "mt-2 w-full min-w-0 rounded-xl border border-border bg-background px-4 py-3 text-base text-foreground outline-none focus:border-accent aria-[invalid=true]:border-red-500";
-
-function Campo({
-  nome,
-  rotulo,
-  erro,
-  ajuda,
-  children
-}: {
-  nome: string;
-  rotulo: string;
-  erro?: string;
-  ajuda?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="min-w-0">
-      <label htmlFor={nome} className="text-sm font-medium">
-        {rotulo}
-      </label>
-      {children}
-      {ajuda && !erro && <p className="mt-1 text-xs text-muted">{ajuda}</p>}
-      {erro && (
-        <p id={`${nome}-erro`} className="mt-1 text-xs text-red-300">
-          {erro}
-        </p>
-      )}
-    </div>
-  );
 }
 
 export function FormularioProduto({ produto }: { produto?: Produto }) {
