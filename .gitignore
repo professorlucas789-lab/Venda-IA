@@ -30,3 +30,6 @@ Thumbs.db
 coverage/
 playwright-report/
 test-results/
+
+# Codex dev server logs
+.codex-dev-server.*.log
