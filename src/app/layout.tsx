@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
+import { Navegacao } from "@/components/sessao/navegacao";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -16,11 +17,6 @@ type RootLayoutProps = {
   children: React.ReactNode;
 };
 
-const ligacoes = [
-  { href: "/", rotulo: "Painel" },
-  { href: "/produtos", rotulo: "Produtos" }
-];
-
 export default function RootLayout({ children }: RootLayoutProps) {
   return (
     <html lang="pt-AO">
@@ -30,19 +26,7 @@ export default function RootLayout({ children }: RootLayoutProps) {
             <Link href="/" className="text-sm font-semibold uppercase tracking-[0.28em] text-accent">
               VendaFlow
             </Link>
-            <div className="flex items-center gap-1 text-sm">
-              {ligacoes.map((ligacao) => (
-                <Link key={ligacao.href} href={ligacao.href} className="rounded-full px-3 py-2 text-muted hover:bg-panel hover:text-foreground">
-                  {ligacao.rotulo}
-                </Link>
-              ))}
-              <Link
-                href="/produtos/novo"
-                className="ml-1 rounded-full bg-accent px-3 py-2 font-semibold text-background hover:bg-accent-strong"
-              >
-                + Novo
-              </Link>
-            </div>
+            <Navegacao />
           </nav>
           <main className="py-8">{children}</main>
         </div>

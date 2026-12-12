@@ -34,12 +34,30 @@ Quando o utilizador disser **"estou de volta"**, dar o ponto de situação: bloc
 | 1 | PRD do MVP | ✅ Aprovado |
 | 2 | `CLAUDE.md`, README e AGENTS.md alinhados com o PRD | ✅ Concluído |
 | 3 | Produto + margem + CPA máximo + score, dados guardados no navegador, exportação/importação JSON | ✅ Concluído |
-| **4** | **Supabase: base de dados, login de um utilizador, migração dos dados do navegador** | **→ Próximo** |
+| **4** | **Supabase: base de dados, login de um utilizador, migração dos dados do navegador** | **→ Em curso** (código no ramo `bloco-4-supabase`; falta testar contra o projeto real) |
 | 5 | Oferta e copy (modelos primeiro, IA depois) | Pendente |
 | 6 | Campanha e registo de resultados (CPA real, ROAS, lucro) | Pendente |
 | 7 | Melhorias: IA na análise, exportações, alertas | Pendente |
 
-Os critérios de aceitação do Bloco 4 devem ser definidos e aprovados antes de começar.
+### Critérios de aceitação do Bloco 4
+
+1. Projeto `vendaflow` (eu-west-1) criado, com RLS ativo e sem alertas críticos nos advisors.
+2. Sem sessão, qualquer página leva a `/login`.
+3. Login funciona; o registo público está desativado.
+4. Registar, editar e apagar gravam na base e aparecem iguais noutro navegador.
+5. RLS testado contra pedidos anónimos e contra um segundo utilizador.
+6. Migração dos dados do navegador sem duplicados (repetir não cria nada novo).
+7. Exportação e importação JSON funcionam.
+8. Falha de rede mostra mensagem clara e o formulário mantém o que foi escrito.
+9. Só a chave publicável vai para o cliente.
+10. Testes, check, build e teste no browser a 375 px passam.
+
+### Configuração do Supabase (Bloco 4)
+
+1. Aplicar `supabase/migrations/20261212120000_criar_produtos.sql`.
+2. Authentication → Sign In / Providers: desativar "Allow new users to sign up".
+3. Authentication → Users → Add user: criar o utilizador do dono (a palavra-passe nunca passa pelo chat nem pelo git).
+4. Copiar o URL e a chave publicável para `.env.local` (ver `.env.example`).
 
 ## Fora do âmbito (até aprovação explícita)
 
@@ -96,7 +114,10 @@ Nota: o `npm run build` reescreve o `next-env.d.ts`. Não fazer commit dessa alt
 - `src/lib/analise.ts`: margem, CPA máximo, score e decisão (funções puras, com testes)
 - `src/lib/validacao.ts`: validação do formulário e de ficheiros importados
 - `src/lib/armazenamento.ts`: formato de exportação/importação e fusão por id
-- `src/lib/use-produtos.ts`: leitura e escrita no `localStorage` (chave `vendaflow:produtos:v1`). Nunca escreve por cima de dados danificados.
+- `src/lib/use-produtos.ts`: leitura e escrita na tabela `produtos` do Supabase; migração dos dados antigos do `localStorage` (chave `vendaflow:produtos:v1`), que só são apagados depois de o utilizador confirmar
+- `src/lib/supabase/`: configuração, cliente do navegador e conversão entre a tabela (snake_case) e o tipo `Produto`
+- `src/proxy.ts`: exige sessão em todas as páginas exceto `/login` e `/api/health`
+- `supabase/migrations/`: SQL da tabela, com RLS (`(select auth.uid()) = user_id`)
 - `src/components/`: painel, lista, ficha e formulário de produto
 
 ## Backlog de sugestões
@@ -107,5 +128,7 @@ Nota: o `npm run build` reescreve o `next-env.d.ts`. Não fazer commit dessa alt
 | Pagamentos adaptados a Angola (Multicaixa Express, etc.) | Só se o VendaFlow passar a SaaS | Registada |
 | Campo de moeda e câmbio para infoprodutos em BRL/USD | Depois do Bloco 4 | Registada |
 | Rever os pesos do score com dados reais (10–20 produtos) | Depois de usar o Bloco 3 | Registada |
-| Testes automáticos de browser (Playwright) no repositório | Bloco 4 | Registada |
+| Testes automáticos de browser (Playwright) no repositório | Bloco 4.1 | Registada |
+| Bloco 4.1: publicar na Vercel para usar no telemóvel | Depois do Bloco 4 | Proposta |
+| Pausar projetos Supabase sem uso para reduzir custos | Decisão do utilizador | Registada |
 | Aljucy Stock como projeto próprio, com dados persistentes | Outro repositório | A aguardar decisão do utilizador |

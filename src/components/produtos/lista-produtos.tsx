@@ -7,6 +7,7 @@ import { criarExportacao, nomeFicheiroExportacao } from "@/lib/armazenamento";
 import { formatarKz, ROTULOS_ESTADO, ROTULOS_TIPO } from "@/lib/formatacao";
 import { descarregarFicheiro, importarProdutos, useProdutos } from "@/lib/use-produtos";
 import { EstadoArmazenamentoAviso } from "@/components/ui/estado-armazenamento";
+import { MigracaoLocal } from "@/components/produtos/migracao-local";
 import { SeloDecisao, SeloEstado, SeloScore, SeloTipo } from "@/components/ui/selos";
 import { ESTADOS_PRODUTO, TIPOS_PRODUTO } from "@/types";
 
@@ -21,6 +22,7 @@ export function ListaProdutos() {
   const [filtroTipo, setFiltroTipo] = useState("");
   const [filtroEstado, setFiltroEstado] = useState("");
   const [ordenacao, setOrdenacao] = useState<Ordenacao>("score");
+  const [aImportar, setAImportar] = useState(false);
   const [mensagem, setMensagem] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
   const ficheiroRef = useRef<HTMLInputElement>(null);
 
@@ -52,14 +54,18 @@ export function ListaProdutos() {
     const ficheiro = evento.target.files?.[0];
     evento.target.value = ""; // permite escolher o mesmo ficheiro outra vez
     if (!ficheiro) return;
+    setAImportar(true);
+    setMensagem(null);
     try {
-      const resumo = importarProdutos(await ficheiro.text());
+      const resumo = await importarProdutos(await ficheiro.text());
       const partes = [`${resumo.novos} novo(s)`, `${resumo.atualizados} atualizado(s)`];
       if (resumo.ignorados) partes.push(`${resumo.ignorados} ignorado(s) por serem mais antigos`);
       if (resumo.invalidos) partes.push(`${resumo.invalidos} inválido(s) rejeitado(s)`);
       setMensagem({ tipo: resumo.invalidos ? "erro" : "ok", texto: `Importação concluída: ${partes.join(", ")}.` });
     } catch (erro) {
       setMensagem({ tipo: "erro", texto: `Importação falhou: ${(erro as Error).message}` });
+    } finally {
+      setAImportar(false);
     }
   }
 
@@ -68,6 +74,7 @@ export function ListaProdutos() {
   return (
     <div className="grid gap-6">
       <EstadoArmazenamentoAviso estado={armazenamento} />
+      <MigracaoLocal />
 
       <div className="flex flex-wrap gap-3">
         <Link
@@ -87,9 +94,10 @@ export function ListaProdutos() {
         <button
           type="button"
           onClick={() => ficheiroRef.current?.click()}
-          className="rounded-full border border-border px-4 py-3 text-sm font-semibold hover:bg-panel"
+          disabled={aImportar}
+          className="rounded-full border border-border px-4 py-3 text-sm font-semibold hover:bg-panel disabled:opacity-50"
         >
-          Importar JSON
+          {aImportar ? "A importar…" : "Importar JSON"}
         </button>
         <input
           ref={ficheiroRef}

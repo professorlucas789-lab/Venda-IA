@@ -5,6 +5,7 @@ import { analisarProduto } from "@/lib/analise";
 import { formatarData, formatarKz, ROTULOS_ESTADO } from "@/lib/formatacao";
 import { useProdutos } from "@/lib/use-produtos";
 import { EstadoArmazenamentoAviso } from "@/components/ui/estado-armazenamento";
+import { MigracaoLocal } from "@/components/produtos/migracao-local";
 import { SeloDecisao, SeloScore } from "@/components/ui/selos";
 import { ESTADOS_PRODUTO } from "@/types";
 
@@ -16,6 +17,8 @@ export function Painel() {
 
   if (produtos.length === 0) {
     return (
+      <>
+      <MigracaoLocal />
       <div className="rounded-3xl border border-dashed border-border p-10 text-center">
         <p className="text-lg font-semibold">Comece pelo primeiro produto.</p>
         <p className="mx-auto mt-2 max-w-md text-sm text-muted">
@@ -28,6 +31,7 @@ export function Painel() {
           + Registar produto
         </Link>
       </div>
+      </>
     );
   }
 
@@ -41,6 +45,7 @@ export function Painel() {
   return (
     <div className="grid gap-8">
       <EstadoArmazenamentoAviso estado={armazenamento} />
+      <MigracaoLocal />
 
       <section aria-label="Produtos por estado" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {ESTADOS_PRODUTO.map((estado) => (

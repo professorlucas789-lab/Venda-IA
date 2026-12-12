@@ -1,97 +1,103 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { CHAVE_ARMAZENAMENTO, criarExportacao, lerProdutos, mesclarProdutos } from "@/lib/armazenamento";
+import { CHAVE_ARMAZENAMENTO, lerProdutos, mesclarProdutos } from "@/lib/armazenamento";
+import { clienteSupabase } from "@/lib/supabase/cliente";
+import { COLUNAS_PRODUTO, linhaParaProduto, mensagemDeErro, produtoParaLinha, type LinhaProduto } from "@/lib/supabase/mapeamento";
 import type { DadosProduto } from "@/lib/validacao";
 import type { EstadoProduto, Produto } from "@/types";
 
 export type EstadoArmazenamento =
   | { estado: "carregando" }
   | { estado: "pronto"; produtos: Produto[]; invalidos: number }
-  | { estado: "erro"; mensagem: string; conteudoBruto: string };
+  | { estado: "erro"; mensagem: string };
 
 const CARREGANDO: EstadoArmazenamento = { estado: "carregando" };
-const VAZIO: EstadoArmazenamento = { estado: "pronto", produtos: [], invalidos: 0 };
+/** Ao voltar à janela, os dados são recarregados se tiverem mais de 30 s (sincroniza PC e telemóvel). */
+const VALIDADE_MS = 30_000;
+/** Máximo de linhas por pedido na importação/migração. */
+const TAMANHO_LOTE = 200;
 
 const ouvintes = new Set<() => void>();
-let ultimoBruto: string | null | undefined;
-let ultimoEstado: EstadoArmazenamento = CARREGANDO;
+let estadoAtual: EstadoArmazenamento = CARREGANDO;
+let pedidoEmCurso: Promise<void> | null = null;
+let carregadoEm = 0;
 
-function lerBruto(): string | null {
-  try {
-    return window.localStorage.getItem(CHAVE_ARMAZENAMENTO);
-  } catch {
-    // Navegador com armazenamento bloqueado (modo privado restrito, definições de cookies).
-    return "__bloqueado__";
-  }
+function definirEstado(novo: EstadoArmazenamento) {
+  estadoAtual = novo;
+  ouvintes.forEach((ouvinte) => ouvinte());
 }
 
-function obterEstado(): EstadoArmazenamento {
-  const bruto = lerBruto();
-  if (bruto === ultimoBruto) return ultimoEstado;
-  ultimoBruto = bruto;
+/** Lança o erro da operação com uma mensagem clara em português. */
+function falhar(erro: unknown): never {
+  throw new Error(mensagemDeErro(erro));
+}
 
-  if (bruto === null) {
-    ultimoEstado = VAZIO;
-  } else if (bruto === "__bloqueado__") {
-    ultimoEstado = {
-      estado: "erro",
-      mensagem: "O navegador está a bloquear o armazenamento local. Desative o modo privado ou permita dados de sites.",
-      conteudoBruto: ""
-    };
-  } else {
+/** Lê todos os produtos do utilizador. O RLS garante que só vêm os dele. */
+export function recarregarProdutos(): Promise<void> {
+  if (pedidoEmCurso) return pedidoEmCurso;
+  pedidoEmCurso = (async () => {
     try {
-      const { produtos, invalidos } = lerProdutos(bruto);
-      ultimoEstado = { estado: "pronto", produtos, invalidos: invalidos.length };
+      const { data, error } = await clienteSupabase()
+        .from("produtos")
+        .select(COLUNAS_PRODUTO)
+        .order("criado_em", { ascending: false })
+        .returns<LinhaProduto[]>();
+      if (error) throw error;
+
+      const produtos: Produto[] = [];
+      let invalidos = 0;
+      for (const linha of data ?? []) {
+        const resultado = linhaParaProduto(linha);
+        if (resultado.ok) produtos.push(resultado.valor);
+        else invalidos++;
+      }
+      carregadoEm = Date.now();
+      definirEstado({ estado: "pronto", produtos, invalidos });
     } catch (erro) {
-      ultimoEstado = {
-        estado: "erro",
-        mensagem: `Os dados guardados estão danificados: ${(erro as Error).message}`,
-        conteudoBruto: bruto
-      };
+      // Se já havia dados, mantêm-se (melhor dados de há minutos do que um ecrã vazio sem rede).
+      if (estadoAtual.estado !== "pronto") definirEstado({ estado: "erro", mensagem: mensagemDeErro(erro) });
+    } finally {
+      pedidoEmCurso = null;
     }
-  }
-  return ultimoEstado;
+  })();
+  return pedidoEmCurso;
 }
 
 function subscrever(ouvinte: () => void): () => void {
   ouvintes.add(ouvinte);
-  // Mantém vários separadores sincronizados.
-  const aoMudarNoutroSeparador = (evento: StorageEvent) => {
-    if (evento.key === CHAVE_ARMAZENAMENTO || evento.key === null) ouvinte();
+  if (estadoAtual.estado !== "pronto") void recarregarProdutos();
+
+  const aoVoltarAJanela = () => {
+    if (Date.now() - carregadoEm > VALIDADE_MS) void recarregarProdutos();
   };
-  window.addEventListener("storage", aoMudarNoutroSeparador);
+  window.addEventListener("focus", aoVoltarAJanela);
   return () => {
     ouvintes.delete(ouvinte);
-    window.removeEventListener("storage", aoMudarNoutroSeparador);
+    window.removeEventListener("focus", aoVoltarAJanela);
   };
 }
 
-function notificar() {
-  ouvintes.forEach((ouvinte) => ouvinte());
-}
-
-/** Hook principal: devolve o estado dos produtos guardados no navegador. */
+/** Hook principal: estado dos produtos do utilizador. */
 export function useProdutos(): EstadoArmazenamento {
-  return useSyncExternalStore(subscrever, obterEstado, () => CARREGANDO);
+  return useSyncExternalStore(subscrever, () => estadoAtual, () => CARREGANDO);
 }
 
-function produtosAtuais(): Produto[] {
-  const atual = obterEstado();
-  if (atual.estado !== "pronto") {
-    // Nunca escrever por cima de dados danificados: o utilizador decide primeiro o que fazer com eles.
-    throw new Error("Os dados guardados não estão disponíveis. Resolva o aviso no topo da página antes de continuar.");
-  }
-  return atual.produtos;
+function produtosEmCache(): Produto[] {
+  return estadoAtual.estado === "pronto" ? estadoAtual.produtos : [];
 }
 
-function guardar(produtos: Produto[]) {
-  try {
-    window.localStorage.setItem(CHAVE_ARMAZENAMENTO, JSON.stringify(criarExportacao(produtos)));
-  } catch {
-    throw new Error("Não foi possível guardar. O armazenamento do navegador pode estar cheio ou bloqueado.");
+/** Atualiza a cache local depois de uma gravação confirmada pela base. */
+function atualizarCache(transformar: (produtos: Produto[]) => Produto[]) {
+  if (estadoAtual.estado === "pronto") {
+    definirEstado({ ...estadoAtual, produtos: transformar(estadoAtual.produtos) });
   }
-  notificar();
+}
+
+function converter(linha: LinhaProduto): Produto {
+  const resultado = linhaParaProduto(linha);
+  if (!resultado.ok) throw new Error("A base devolveu um produto inválido. Recarregue a página.");
+  return resultado.valor;
 }
 
 /** crypto.randomUUID só existe em https ou localhost; em http numa rede local usa-se uma alternativa. */
@@ -100,53 +106,129 @@ function novoId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-export function criarProduto(dados: DadosProduto): Produto {
+export async function criarProduto(dados: DadosProduto): Promise<Produto> {
   const agora = new Date().toISOString();
   const produto: Produto = { id: novoId(), ...dados, criadoEm: agora, atualizadoEm: agora };
-  guardar([...produtosAtuais(), produto]);
-  return produto;
+  const { data, error } = await clienteSupabase()
+    .from("produtos")
+    .insert(produtoParaLinha(produto))
+    .select(COLUNAS_PRODUTO)
+    .single<LinhaProduto>();
+  if (error) falhar(error);
+  const criado = converter(data);
+  atualizarCache((produtos) => [criado, ...produtos]);
+  return criado;
 }
 
-export function atualizarProduto(id: string, dados: DadosProduto): void {
-  const produtos = produtosAtuais();
-  const existente = produtos.find((p) => p.id === id);
-  if (!existente) throw new Error("Produto não encontrado. Pode ter sido apagado noutro separador.");
-  const atualizado: Produto = { id, ...dados, criadoEm: existente.criadoEm, atualizadoEm: new Date().toISOString() };
-  guardar(produtos.map((p) => (p.id === id ? atualizado : p)));
+export async function atualizarProduto(id: string, dados: DadosProduto): Promise<void> {
+  const existente = produtosEmCache().find((p) => p.id === id);
+  const produto: Produto = {
+    id,
+    ...dados,
+    criadoEm: existente?.criadoEm ?? new Date().toISOString(),
+    atualizadoEm: new Date().toISOString()
+  };
+  // id e criado_em não se alteram numa edição.
+  const alteracoes: Partial<LinhaProduto> = produtoParaLinha(produto);
+  delete alteracoes.id;
+  delete alteracoes.criado_em;
+  const { data, error } = await clienteSupabase()
+    .from("produtos")
+    .update(alteracoes)
+    .eq("id", id)
+    .select(COLUNAS_PRODUTO)
+    .maybeSingle<LinhaProduto>();
+  if (error) falhar(error);
+  if (!data) throw new Error("Produto não encontrado. Pode ter sido apagado noutro dispositivo.");
+  const atualizado = converter(data);
+  atualizarCache((produtos) => produtos.map((p) => (p.id === id ? atualizado : p)));
 }
 
-export function mudarEstado(id: string, estado: EstadoProduto): void {
-  const agora = new Date().toISOString();
-  guardar(produtosAtuais().map((p) => (p.id === id ? { ...p, estado, atualizadoEm: agora } : p)));
+export async function mudarEstado(id: string, estado: EstadoProduto): Promise<void> {
+  const atualizadoEm = new Date().toISOString();
+  const { error } = await clienteSupabase()
+    .from("produtos")
+    .update({ estado, atualizado_em: atualizadoEm })
+    .eq("id", id);
+  if (error) falhar(error);
+  atualizarCache((produtos) => produtos.map((p) => (p.id === id ? { ...p, estado, atualizadoEm } : p)));
 }
 
-export function apagarProduto(id: string): void {
-  guardar(produtosAtuais().filter((p) => p.id !== id));
+export async function apagarProduto(id: string): Promise<void> {
+  const { error } = await clienteSupabase().from("produtos").delete().eq("id", id);
+  if (error) falhar(error);
+  atualizarCache((produtos) => produtos.filter((p) => p.id !== id));
 }
 
 export type ResumoImportacao = { novos: number; atualizados: number; ignorados: number; invalidos: number };
 
-/** Lê o texto de um ficheiro exportado e junta-o aos produtos atuais. */
-export function importarProdutos(textoJson: string): ResumoImportacao {
-  const { produtos, invalidos } = lerProdutos(textoJson);
-  const resultado = mesclarProdutos(produtosAtuais(), produtos);
-  guardar(resultado.produtos);
-  return {
-    novos: resultado.novos,
-    atualizados: resultado.atualizados,
-    ignorados: resultado.ignorados,
-    invalidos: invalidos.length
-  };
+/**
+ * Grava na base os produtos que são novos ou mais recentes do que os existentes.
+ * Repetir a mesma importação não duplica nada (o id é a chave).
+ */
+async function sincronizar(produtos: Produto[]): Promise<Omit<ResumoImportacao, "invalidos">> {
+  if (estadoAtual.estado !== "pronto") await recarregarProdutos();
+  if (estadoAtual.estado !== "pronto") throw new Error("Não foi possível ler os produtos da nuvem. Tente outra vez.");
+
+  const { alterados, novos, atualizados, ignorados } = mesclarProdutos(estadoAtual.produtos, produtos);
+  for (let i = 0; i < alterados.length; i += TAMANHO_LOTE) {
+    const lote = alterados.slice(i, i + TAMANHO_LOTE).map(produtoParaLinha);
+    const { error } = await clienteSupabase().from("produtos").upsert(lote, { onConflict: "id" });
+    if (error) {
+      await recarregarProdutos();
+      falhar(error);
+    }
+  }
+  await recarregarProdutos();
+  return { novos, atualizados, ignorados };
 }
 
-/** Recupera de dados danificados: apaga o que está guardado (depois de o utilizador descarregar uma cópia). */
-export function limparDadosDanificados(): void {
+/** Importa um ficheiro JSON exportado (do VendaFlow local ou da nuvem). */
+export async function importarProdutos(textoJson: string): Promise<ResumoImportacao> {
+  const { produtos, invalidos } = lerProdutos(textoJson);
+  return { ...(await sincronizar(produtos)), invalidos: invalidos.length };
+}
+
+// ——— Migração dos dados guardados no navegador (Bloco 3) ———
+
+export type DadosLocais = { produtos: Produto[]; invalidos: number } | null;
+
+/** Lê os produtos que ficaram no localStorage deste navegador. null se não houver nada. */
+export function lerProdutosLocais(): DadosLocais {
+  try {
+    const bruto = window.localStorage.getItem(CHAVE_ARMAZENAMENTO);
+    if (!bruto) return null;
+    const { produtos, invalidos } = lerProdutos(bruto);
+    return produtos.length > 0 ? { produtos, invalidos: invalidos.length } : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function migrarProdutosLocais(): Promise<ResumoImportacao> {
+  const locais = lerProdutosLocais();
+  if (!locais) return { novos: 0, atualizados: 0, ignorados: 0, invalidos: 0 };
+  return { ...(await sincronizar(locais.produtos)), invalidos: locais.invalidos };
+}
+
+/** Só deve ser chamado depois de a migração ter sido confirmada. */
+export function apagarProdutosLocais(): void {
   try {
     window.localStorage.removeItem(CHAVE_ARMAZENAMENTO);
   } catch {
-    // Se o armazenamento estiver bloqueado, não há nada a limpar.
+    // Armazenamento bloqueado: não há nada a apagar.
   }
-  notificar();
+}
+
+// ——— Sessão ———
+
+export async function terminarSessao(): Promise<void> {
+  const { error } = await clienteSupabase().auth.signOut();
+  // Sem rede, o pedido ao servidor falha: apaga-se pelo menos a sessão guardada neste navegador.
+  if (error) await clienteSupabase().auth.signOut({ scope: "local" });
+  // Não deixar dados de uma sessão visíveis depois de sair.
+  carregadoEm = 0;
+  definirEstado(CARREGANDO);
 }
 
 /** Descarrega um ficheiro no navegador. */

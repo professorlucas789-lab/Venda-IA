@@ -24,6 +24,7 @@ export function FichaProduto({ id }: { id: string }) {
   const router = useRouter();
   const armazenamento = useProdutos();
   const [erro, setErro] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
 
   if (armazenamento.estado !== "pronto") return <EstadoArmazenamentoAviso estado={armazenamento} />;
 
@@ -32,7 +33,7 @@ export function FichaProduto({ id }: { id: string }) {
     return (
       <div className="rounded-3xl border border-dashed border-border p-10 text-center">
         <p className="font-semibold">Produto não encontrado.</p>
-        <p className="mt-2 text-sm text-muted">Pode ter sido apagado ou estar guardado noutro navegador.</p>
+        <p className="mt-2 text-sm text-muted">Pode ter sido apagado noutro dispositivo.</p>
         <Link href="/produtos" className="mt-4 inline-block text-sm font-semibold text-accent">
           Voltar à lista
         </Link>
@@ -44,12 +45,15 @@ export function FichaProduto({ id }: { id: string }) {
   const criterios = (Object.keys(analise.pesos) as CriterioScore[]).filter((c) => analise.pesos[c] > 0);
   const temCustosFisicos = produto.tipo !== "infoproduto";
 
-  function executar(acao: () => void) {
+  async function executar(acao: () => Promise<void>) {
+    setErro(null);
+    setOcupado(true);
     try {
-      setErro(null);
-      acao();
+      await acao();
     } catch (e) {
       setErro((e as Error).message);
+    } finally {
+      setOcupado(false);
     }
   }
 
@@ -160,7 +164,8 @@ export function FichaProduto({ id }: { id: string }) {
         <select
           id="estado"
           value={produto.estado}
-          onChange={(e) => executar(() => mudarEstado(produto.id, e.target.value as EstadoProduto))}
+          disabled={ocupado}
+          onChange={(e) => void executar(() => mudarEstado(produto.id, e.target.value as EstadoProduto))}
           className="w-full rounded-xl border border-border bg-background px-4 py-3 text-base outline-none focus:border-accent sm:max-w-xs"
         >
           {ESTADOS_PRODUTO.map((e) => (
@@ -188,12 +193,13 @@ export function FichaProduto({ id }: { id: string }) {
           type="button"
           onClick={() => {
             if (!window.confirm(`Apagar "${produto.nome}"? Esta ação não pode ser desfeita.`)) return;
-            executar(() => {
-              apagarProduto(produto.id);
+            void executar(async () => {
+              await apagarProduto(produto.id);
               router.push("/produtos");
             });
           }}
-          className="inline-flex justify-center rounded-full border border-red-500/50 px-5 py-3 text-sm font-semibold text-red-300 hover:bg-red-500/10"
+          disabled={ocupado}
+          className="inline-flex justify-center rounded-full border border-red-500/50 px-5 py-3 text-sm font-semibold text-red-300 hover:bg-red-500/10 disabled:opacity-50"
         >
           Apagar
         </button>
