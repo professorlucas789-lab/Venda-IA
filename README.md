@@ -22,7 +22,9 @@ MVP v1 (Blocos 3 e 4) concluído:
 
 - **Assistente de IA** (`/assistente`, MVP-0): passos simples para ligar a IA (chave, teste de ligação) e ver o gasto do dia e do mês face aos limites ($0,50 por pedido, $5 por dia, $30 por mês)
 
-**Em curso:** VendaFlow AI (PRD-V2), fase MVP-0 — fundação de servidor, segredos, limites de custo, registo de execuções e memória partilhada (Brain v1).
+**MVP-0 (concluído):** fundação de servidor, segredos, limites de custo, registo de execuções e memória partilhada (Brain v1); IA ligada e testada em produção.
+
+**Próximo:** MVP-1 — textos com IA (Copywriter de Oferta, Copywriter de Conversa, Revisor, Analista Financeiro).
 
 **Publicado em:** https://vendaflow-ten.vercel.app (cada push para o `main` publica uma nova versão).
 

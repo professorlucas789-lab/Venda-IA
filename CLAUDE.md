@@ -40,8 +40,8 @@ Quando o utilizador disser **"estou de volta"**, dar o ponto de situação: bloc
 | 4.1 | Publicação na Vercel (https://vendaflow-ten.vercel.app, região dub1, Node 22) + testes Playwright no repositório | ✅ Concluído |
 | 5A | Ofertas e textos por modelos (sem IA), link `wa.me`, aviso de políticas Meta | ✅ Concluído |
 | 00A–00C | Auditoria, PRD-V2 (VendaFlow AI) aprovado, documentação alinhada | ✅ Concluído |
-| **MVP-0** | **Fundação: camada de servidor, segredos, limites de custo, registo de execuções, Brain v1** | **→ Em curso (ramo `mvp-0`; falta a chave da Anthropic para o teste real)** |
-| MVP-1 | Textos com IA (antigo 5B): Copywriter de Oferta, Copywriter de Conversa, Revisor, Analista Financeiro | Pendente |
+| MVP-0 | Fundação: camada de servidor, segredos, limites de custo, registo de execuções, Brain v1 | ✅ Concluído (12/12/2026) |
+| **MVP-1** | **Textos com IA (antigo 5B): Copywriter de Oferta, Copywriter de Conversa, Revisor, Analista Financeiro** | **→ Próximo (critérios a propor)** |
 | MVP-2 | Resultados reais (antigo Bloco 6): campanhas, pedidos, receita recebida, CPA e ROAS reais | Pendente |
 | MVP-3 | Orquestração mínima: Arquiteto no Modo B | Pendente |
 | MVP-4 | Meta Ads só em leitura: métricas e alertas (CPA, fadiga) | Pendente |
@@ -91,7 +91,9 @@ Regra da oferta: custo = custo do produto × quantidade + **uma** entrega; infop
 8. **Preservação (PRD-V2, P1–P8):** os 130 testes unitários e os 10 de browser atuais continuam a passar; nenhuma fórmula nem coluna existente é alterada.
 9. **Qualidade:** check, build e testes novos (unitários e de browser a 375 px) passam no PC e em produção.
 
-**Dependências do utilizador para o MVP-0:**
+**Verificação (12/12/2026):** 192 testes unitários; 12/12 testes de browser no PC e em produção; RLS das 4 tabelas testado na base e 0 alertas de segurança; chave ausente de `.next/static` e do repositório; erro 401 com chave falsa registado como `falhou` com mensagem em português; teste de ligação real em produção: `claude-opus-5-5`, 30 + 9 tokens, **$0,0003**, estado `concluida`. Utilizadores de teste apagados.
+
+**Dependências do utilizador para o MVP-0 (cumpridas):**
 - conta em console.anthropic.com com crédito;
 - limite mensal de $30 na conta;
 - chave da API criada e colocada **diretamente** na Vercel como `ANTHROPIC_API_KEY`, nunca no chat.
@@ -112,7 +114,8 @@ Verificação: 0 alertas de segurança; RLS testado na base (dono, segundo utili
 - Vercel: equipa `alberto-sapato`, projeto `vendaflow`, ligado ao GitHub. **Cada push para o `main` publica em produção.**
 - Endereço: https://vendaflow-ten.vercel.app (funções em `dub1`, junto ao Supabase em eu-west-1).
 - Variáveis na Vercel: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` e, a partir do MVP-0, `ANTHROPIC_API_KEY` (só servidor, marcada como Sensitive, colocada pelo utilizador).
-- Verificação: `E2E_BASE_URL=https://vendaflow-ten.vercel.app npm run test:e2e` (8/8 a 12/12/2026; 10/10 com as ofertas do Bloco 5A, com utilizadores de teste).
+- Verificação: `E2E_BASE_URL=https://vendaflow-ten.vercel.app npm run test:e2e` (8/8 a 12/12/2026; 10/10 com as ofertas do Bloco 5A; 12/12 com o MVP-0, com utilizadores de teste).
+- A `ANTHROPIC_API_KEY` está só em **Production**. Para testar a IA em versões de pré-visualização (ramos), o utilizador tem de a ativar também em Preview.
 
 ## Fora do âmbito (até aprovação explícita)
 
