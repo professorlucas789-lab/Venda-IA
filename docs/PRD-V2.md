@@ -1,8 +1,8 @@
 # PRD V2 — VendaFlow AI (agência digital multiagente)
 
-Versão 2.0-rascunho · Dezembro 2026 · Estado: **RASCUNHO — AGUARDA APROVAÇÃO**
+Versão 2.0 · Dezembro 2026 · Estado: **APROVADO** (12/12/2026)
 
-> Este documento **não substitui** o [`PRD-MVP.md`](PRD-MVP.md), que continua a ser a especificação oficial até o V2 ser aprovado.
+> Aprovado a 12/12/2026, este documento é a **especificação oficial** do projeto. Substitui o [`PRD-MVP.md`](PRD-MVP.md) no âmbito e no roadmap. As regras de negócio da secção 5 do PRD-MVP (margem, CPA máximo, score, bloqueios) **continuam em vigor sem alterações**.
 > Nada do que aqui se descreve como "previsto" está implementado. O que já existe está identificado na secção 3.
 
 ---
@@ -465,7 +465,7 @@ A ordem das fases P1–P10 é uma proposta. Pode mudar com os resultados do MVP.
 | C10 | O score e o VOI coexistem; a decisão de convergir fica para depois de haver dados reais |
 | C11 | O roadmap 5B / 6 / 7 é substituído pelas fases MVP-0 a MVP-4 e P1–P10 |
 
-Todas as condições da secção 15 estão cumpridas. O documento só passa a **aprovado** quando o utilizador o declarar expressamente.
+Todas as condições da secção 15 estão cumpridas. **PRD-V2 aprovado expressamente pelo utilizador a 12/12/2026.**
 
 ## 15. Critérios de aprovação deste PRD
 
@@ -474,4 +474,4 @@ Este documento só passa a **aprovado** quando o utilizador:
 2. Aprovar a delimitação do MVP (13.2), ou propor outra.
 3. Decidir pelo menos D1, D2, D3 e D10, necessárias para o MVP-0 e o MVP-1.
 
-Até lá, o [`PRD-MVP.md`](PRD-MVP.md) e o `CLAUDE.md` continuam a valer.
+Cumprido a 12/12/2026 (ver secção 14).
