@@ -1,6 +1,6 @@
 # Contrato de Integridade — Custos de IA e Validações do Brain
 
-VendaFlow AI · Etapa MVP-1A.2-G.7-A · 13/12/2026 · Estado: **PROPOSTA (aguarda aprovação)**
+VendaFlow AI · Etapa MVP-1A.2-G.7-A · 13/12/2026 · Revisto na G.7-A.3 (correções da revisão G.7-A.2, secção 13) · Estado: **PROPOSTA (aguarda aprovação)**
 
 > Este documento é um **contrato técnico**. Não implementa nada. Define como os custos da IA e as validações do VendaFlow Brain ficam protegidos contra manipulação, e a ordem segura para lá chegar. Cada etapa de implementação só começa com aprovação expressa do Product Owner.
 >
@@ -15,7 +15,8 @@ VendaFlow AI · Etapa MVP-1A.2-G.7-A · 13/12/2026 · Estado: **PROPOSTA (aguard
 | Item | Valor |
 |---|---|
 | Ramo | `mvp-1` |
-| HEAD local | `c5d6a18` (commit G1, só local) |
+| HEAD local (na redação, G.7-A) | `c5d6a18` (commit G1, só local) |
+| Referência documental deste contrato | `8a13fec` (G.7-A.1: primeira versão preservada, só local). As correções da G.7-A.3 ficam num commit local seguinte |
 | `origin/mvp-1` | `b78c53d` |
 | `main` | `cc2f2ec` (produção) |
 | Projeto Supabase de testes | `vendaflow-testes` (`xgslodqvuzpithhmpnwg`, Free, eu-west-1) |
@@ -82,7 +83,7 @@ Colunas novas propostas em `execucoes` (migração aditiva, secção 10.A):
 
 | Coluna | Tipo | Uso |
 |---|---|---|
-| `chave_idempotencia` | `uuid not null` (preenchida por omissão nas linhas antigas) | Proteção contra duplo clique; `unique (user_id, chave_idempotencia)` |
+| `chave_idempotencia` | `uuid not null default gen_random_uuid()` | Proteção contra duplo clique; `unique (user_id, chave_idempotencia)`. O `default` existe **só** para preencher as linhas antigas na migração (cada uma recebe um UUID distinto, por isso o índice único não falha). As chamadas novas continuam a exigir chave explícita: `reservar_execucao` recusa `p_chave_idempotencia` nula e a rota recusa pedidos sem chave (400, secção 3.9); o `default` nunca é usado pelo caminho novo |
 | `origem_custo` | `text check in ('tokens_reportados','reserva_assumida','sem_custo')` | Diz de onde vem `custo_estimado_usd` |
 | `pedido_anthropic_id` | `text null` (≤ 200) | `request-id` da resposta, para reconciliar com a consola |
 | `excedeu_reserva` | `boolean not null default false` | Custo estimado acima do reservado (secção 3.6) |
@@ -111,7 +112,7 @@ por_reconciliar ─► reconciliar (manual, servidor) ─► concluida | falhou 
 | **Iniciar** (`iniciar_execucao`) | `id`, `user_id` | `pendente → em_curso`. Recusa se a reserva expirou | `ok` / erro |
 | **Concluir** (`concluir_execucao`) | `id`, `user_id`, `modelo`, `tokens_entrada`, `tokens_saida`, `custo_estimado`, `pedido_anthropic_id` | `em_curso → concluida`; grava tokens e custo com `origem_custo = 'tokens_reportados'`; marca `excedeu_reserva` se aplicável. Só uma vez | `ok` / erro "já concluída" |
 | **Falhar** (`falhar_execucao`) | `id`, `user_id`, `erro`, `consumiu` (sim / não / desconhecido) | Erro **antes** de qualquer consumo (`consumiu = não`): `→ falhou`, custo 0, `origem_custo = 'sem_custo'`. Com consumo conhecido: `→ falhou` com o custo dos tokens. Com consumo desconhecido (tempo esgotado, rede cortada a meio): `→ por_reconciliar` com custo assumido | `ok` |
-| **Reconciliar** (`reconciliar_execucao`) | `id`, custo confirmado, nota | Só para `por_reconciliar`; acção manual do dono através de uma rota do servidor, após consultar a consola da Anthropic. Regista o valor anterior no histórico | `ok` |
+| **Reconciliar** (`reconciliar_execucao`) | `id`, `user_id`, custo confirmado, nota | Valida que a execução pertence a `user_id` (vindo só de `getClaims()`, secção 6.6) e está em `por_reconciliar` (outro dono ou outro estado → erro, nada muda); acção manual do dono através de uma rota do servidor, após consultar a consola da Anthropic. Regista o valor anterior no histórico | `ok` |
 
 A interface **nunca** chama estas operações diretamente. Chama as rotas `/api/ia/*`, que as invocam (secção 6).
 
@@ -129,15 +130,28 @@ A interface **nunca** chama estas operações diretamente. Chama as rotas `/api/
 | Por dia | $5,00 | **Global** (D-G6-2), dia de Luanda (`Africa/Luanda`, UTC+1, sem hora de verão) |
 | Por mês | $30,00 | **Global** (D-G6-2), mês de Luanda |
 
-- O que conta: `concluida` e `falhou` → custo estimado; `por_reconciliar` → custo assumido (reserva inteira); `pendente`/`em_curso` dentro da validade → `max(estimado, reservado)`; `bloqueada_por_limite` → 0. Diferença face a hoje: uma reserva expirada **nunca** passa a contar zero (secção 3.8).
+- O que conta (regra única para SQL, TypeScript e painel):
+
+  | Estado | Dentro da validade (≤ 10 min) | Expirada (> 10 min) |
+  |---|---|---|
+  | `pendente` (nunca chamou a IA, porque a IA só é chamada depois de `iniciar`) | reserva | **0**: passa a `falhou` sem custo (`origem_custo = 'sem_custo'`) |
+  | `em_curso` (a IA pode ter consumido tokens) | `max(estimado, reservado)` | **reserva inteira**: passa a `por_reconciliar` com custo assumido; enquanto a transição não for gravada, os cálculos já a contam como reserva inteira |
+  | `por_reconciliar` | reserva inteira (custo assumido) | igual |
+  | `concluida`, `falhou` | custo estimado | igual |
+  | `bloqueada_por_limite` | 0 | 0 |
+
+- Diferença face a hoje (`custoQueConta` em `limites.ts`, CONFIRMADO): hoje uma reserva expirada conta só o custo estimado, que é 0 se a gravação final falhou. Com este contrato, uma execução **`em_curso` expirada com resultado desconhecido nunca passa automaticamente a custo zero**. Só um `pendente` expirado (sem chamada à IA) conta 0.
 - Chegar exatamente ao limite é permitido; passar, não (regra atual mantida).
 - Contas em micro-dólares inteiros (`numeric` arredondado a 6 casas, sempre para cima).
-- `limites.ts` mantém-se como função pura para o painel e para os testes; um **teste de paridade** garante que TypeScript e SQL dão o mesmo resultado nos casos de fronteira (secção 5.4).
+- `limites.ts` mantém-se como função pura para o painel e para os testes, **atualizado na etapa B** para a regra acima; um **teste de paridade** garante que SQL, TypeScript e os valores apresentados no painel coincidem nos casos de fronteira (secção 5.4).
 - Contabilidade individual: cada execução guarda `user_id`; o painel mostra o gasto do utilizador e o gasto global.
 
 ### 3.6 Reserva suficiente e excesso
 
-- A reserva cobre o pior caso: tokens de entrada estimados por excesso + `max_tokens` × **(1 + número máximo de tentativas de recurso do servidor)**, ao preço conservador. **HIPÓTESE** a confirmar no MVP-1B: com `fallbacks: "default"`, uma recusa pode gerar uma segunda tentativa que também gasta tokens.
+- Fórmula: `reserva = custoReservaUsd(entrada_estimada, max_tokens) × M`, em que `custoReservaUsd` usa o preço conservador ($10 / $50 por milhão de tokens, CONFIRMADO em `custos.ts`) e `M` é o multiplicador de tentativas.
+- **Valor de `M` no teste de ligação (MVP-0) e no MVP-1: `M = 1`.** Justificação: com `fallbacks: "default"` (CONFIRMADO em `teste-ligacao.ts`), uma recusa pode gerar **uma** segunda tentativa noutro modelo (**HIPÓTESE**: o número e o modelo de recurso não foram verificados). A tentativa principal no Opus 5.5 custa no máximo $4 / $20 por milhão; a diferença para o preço conservador ($6 / $30) cobre uma tentativa de recurso com os mesmos tokens num modelo que custe até $6 / $30 por milhão. Assim, `M = 1` já cobre "principal + 1 recurso" nesse intervalo de preços.
+- `M` passa a **2** se se verificar uma destas condições: (a) o modelo de recurso custar mais de $6 / $30 por milhão; (b) puder haver mais de uma tentativa de recurso; (c) o modelo principal mudar para um mais caro do que o Opus 5.5. A verificação faz parte da etapa C, com `usage.iterations` de respostas reais.
+- As repetições automáticas do SDK (`maxRetries: 2`, CONFIRMADO em `cliente.ts`) só ocorrem em erros temporários (429, 5xx, rede); a hipótese de que pedidos recusados com erro não são faturados está **NÃO VERIFICADA** e entra na reconciliação mensal (3.10).
 - Se mesmo assim o custo estimado exceder o reservado, o registo guarda a verdade (`excedeu_reserva = true`) e o excesso entra nos limites a partir da execução seguinte. O excesso máximo possível fica documentado e testado.
 
 ### 3.7 Libertação de reservas
@@ -152,7 +166,7 @@ Uma reserva liberta-se **sempre por mudança de estado**, nunca por apagamento:
 | Situação | Hoje (CONFIRMADO) | Contrato |
 |---|---|---|
 | Gravação final falha (`atualizar()` só regista no log, `teste-ligacao.ts`) | Ao fim de 10 min a reserva expira e o custo conta **$0** | A rota repete `concluir_execucao` uma vez; se falhar de novo, a execução fica `em_curso`. Na reserva seguinte, `reservar_execucao` passa-a a `por_reconciliar` com **custo assumido = reserva** |
-| A função do servidor para (tempo máximo 60 s) | Igual ao anterior | Igual: `pendente`/`em_curso` com mais de 10 min → `pendente` sem início vira `falhou` (sem custo, nunca chegou a chamar a IA); `em_curso` vira `por_reconciliar` |
+| A função do servidor para (tempo máximo 60 s) | Igual ao anterior | Distinguir os dois casos (mais de 10 min): **`pendente` expirado** vira `falhou`, custo 0, porque nunca chegou a chamar a IA; **`em_curso` expirado** vira `por_reconciliar` com custo assumido = reserva, nunca 0 |
 | A IA respondeu mas a resposta perdeu-se | Custo 0 após 10 min | `por_reconciliar` com custo assumido; o `pedido_anthropic_id`, se existir, permite confirmar na consola |
 | Erro da IA antes de consumir (401, 402, 429, sem rede antes do envio) | `falhou`, custo 0 | Igual (`consumiu = não`) |
 | Tempo esgotado a meio | `falhou`, custo 0 | `por_reconciliar` (`consumiu = desconhecido`) |
@@ -166,6 +180,10 @@ Validade da reserva: 10 minutos (valor atual de `VALIDADE_RESERVA_MS`), mantida.
 - Chave ausente ou inválida: a rota recusa (400). O servidor **não** inventa uma chave, porque isso anularia a proteção contra duplo clique.
 - **Repetições automáticas:** só as do SDK da Anthropic (2, para erros temporários), **dentro da mesma execução e da mesma reserva**. Proibido acrescentar outro ciclo de repetições.
 - **Nova tentativa** pedida pelo utilizador = nova execução, nova chave, nova verificação de limites. No MVP-1B, máximo de 2 tentativas técnicas por grupo (contrato MVP-1A, 3.3).
+- **Harmonização com o contrato MVP-1A** (2.2, 3.4 e 3.5): a mesma regra aplica-se a `execucoes` e a `entregaveis`. Nos dois casos a chave é `uuid`, gerada pelo navegador por clique, reenviada igual nas repetições, única por `(user_id, chave_idempotencia)`, obrigatória nas chamadas novas e com `default gen_random_uuid()` só para as linhas antigas.
+  - Uma geração usa **uma única chave**, enviada pela rota tanto a `reservar_execucao` como à criação do entregável. Por isso, uma repetição devolve a mesma execução e o mesmo entregável.
+  - A decisão humana (`POST /api/entregaveis/{id}/decisao`, contrato MVP-1A 3.5) tem a sua própria chave, por clique.
+  - Qualquer mudança a esta regra altera os dois contratos no mesmo commit.
 
 ### 3.10 Histórico de auditoria
 
@@ -221,7 +239,7 @@ Validade da reserva: 10 minutos (valor atual de `VALIDADE_RESERVA_MS`), mantida.
 | Dupla cobrança | Chave de idempotência única (3.9); `concluir_execucao` só aceita `em_curso` (segunda chamada → "já concluída", sem alterar valores) |
 | Repetições controladas | Só as do SDK, dentro da mesma reserva (3.9) |
 | Auditoria | Evento em `execucoes_eventos` em cada transição (3.10) |
-| Tempo limite | As funções correm com o `statement_timeout` de 8 s e o `lock_timeout` de 8 s do papel `authenticator` (CONFIRMADO no catálogo). Bloqueio não obtido → a rota responde "tente de novo", nada é gasto |
+| Tempo limite | Catálogo de testes (CONFIRMADO, leitura de `pg_roles` na G.7-A.2): `authenticator` tem `statement_timeout = 8s` e `lock_timeout = 8s`; `authenticated` tem `statement_timeout = 8s`; `anon` tem `3s`; `service_role` **não tem configuração própria**. Que os 8 s do `authenticator` se aplicam aos pedidos com a chave secreta (papel `service_role`) é **HIPÓTESE** a verificar na etapa A ou B (verificação V2, secção 11.13). As funções privilegiadas definem também um `lock_timeout` próprio (`set lock_timeout = '5s'` na definição), para não depender dessa hipótese. Bloqueio não obtido → a rota responde "tente de novo", nada é gasto |
 
 ### 5.2 Testes de concorrência (obrigatórios na etapa C)
 
@@ -247,7 +265,7 @@ Os testes de concorrência exigem ligações paralelas reais à base de testes (
 | F6 | Gasto do mês $29,90 + reserva $0,100001 | Bloqueado (`mes`) |
 | F7 | Execução às 23:59:59 de Luanda e outra às 00:00:00 | Contam em dias diferentes |
 | F8 | Último dia do mês às 23:30 UTC (= 00:30 de Luanda do dia 1) | Conta no mês novo |
-| F9 | Reserva com 9:59 min e com 10:01 min | A primeira conta como reserva; a segunda é expirada (3.8) |
+| F9 | Reserva com 9:59 min e com 10:01 min | 9:59: conta como reserva. 10:01: `pendente` conta 0 (passa a `falhou`); `em_curso` conta a reserva inteira (passa a `por_reconciliar`) (3.5, 3.8) |
 | F10 | `por_reconciliar` | Conta a reserva inteira |
 | F11 | Valores negativos, `NaN`, tokens não inteiros | Recusados |
 
@@ -270,21 +288,38 @@ O servidor (rotas Next.js na Vercel) usa um **segundo cliente Supabase**, só do
 - Desenho que respeita as duas regras:
   1. **Lógica** em funções `SECURITY DEFINER` no esquema **`privado`** (não exposto), com dono `postgres`.
   2. **Ponto de entrada** em funções finas no esquema `public`, `SECURITY INVOKER`, que só chamam a função privada correspondente. São estas que a Data API serve por RPC.
-  3. **Permissões:**
-     - `privado`: `USAGE` só para `service_role` (e `authenticated` apenas se houver funções do Brain chamadas pelo utilizador, secção 7.4);
-     - funções privadas e de entrada: `REVOKE EXECUTE … FROM PUBLIC, anon, authenticated`, depois `GRANT EXECUTE … TO service_role`.
-  4. Chamado com a sessão do utilizador, o RPC falha com `42501` (sem EXECUTE). Chamado com a chave secreta, funciona.
+  3. **Permissões (matriz completa):**
+
+     | Objeto | `service_role` | `authenticated` | `anon` / `PUBLIC` |
+     |---|---|---|---|
+     | Esquema `privado` | `USAGE` | `USAGE` (só por causa da exceção da 7.4; sozinho não dá acesso a nenhuma função) | nada |
+     | Funções financeiras (`reservar`, `iniciar`, `concluir`, `falhar`, `reconciliar`), privadas e de entrada | `EXECUTE` | **nada** | nada |
+     | Funções de validação do sistema (Revisor, validação técnica), privadas e de entrada | `EXECUTE` | **nada** | nada |
+     | `decidir_entregavel` (privada e de entrada), **única exceção** | nada (não precisa) | `EXECUTE` | nada |
+     | Funções de trigger (7.3, 8.2) | nada | nada | nada |
+
+     - **Regra:** `authenticated` **não pode executar nenhuma função financeira nem de validação do sistema**. A exceção mínima é `decidir_entregavel` (7.4).
+     - Cada migração faz primeiro `REVOKE EXECUTE … FROM PUBLIC, anon, authenticated` em **todas** as funções novas e só depois concede o que está na matriz.
+     - Nenhuma migração usa `GRANT … ON ALL FUNCTIONS IN SCHEMA privado` nem altera os privilégios por omissão do esquema `privado` para `authenticated`. Assim, uma função privada nova nasce inacessível a `authenticated`.
+  4. Chamado com a sessão do utilizador, uma função financeira falha com `42501` no PostgreSQL (sem EXECUTE). O código HTTP que o PostgREST devolve nesse caso (401, 403 ou 404) é **HIPÓTESE** e é verificado em V1 (secção 11.13). Chamado com a chave secreta, funciona.
 
 ### 6.3 Regras de EXECUTE (não confiar nos valores por omissão)
 
 - **CONFIRMADO no catálogo de testes:** os privilégios por omissão para funções criadas por `postgres` no esquema `public` dão `EXECUTE` só a `postgres`; para tabelas, `anon`, `authenticated` e `service_role` recebem apenas `Dxtm` (sem leitura nem escrita). As funções criadas por `supabase_admin` dão `EXECUTE` a `anon`, `authenticated` e `service_role`.
 - O PostgreSQL concede por omissão `EXECUTE` ao pseudo-papel `PUBLIC` em qualquer função nova, e uma regra por esquema só **acrescenta** privilégios a essa base. Por isso: **cada migração revoga explicitamente** `EXECUTE` de `PUBLIC`, `anon` e `authenticated` e concede só o necessário.
-- Verificação obrigatória após cada migração: `has_function_privilege` para `anon`, `authenticated` e `service_role` em cada função nova. O resultado esperado entra nos critérios de aceite.
+- Verificação obrigatória após cada migração: `has_function_privilege` para `anon`, `authenticated` e `service_role` em **cada** função dos esquemas `privado` e `public` (não só nas novas), comparada com a matriz da 6.2. Os resultados esperados entram nos critérios de aceite:
+  - `has_function_privilege('authenticated', <função>, 'EXECUTE')` = **falso** em todas as funções, exceto `privado.decidir_entregavel` e `public.decidir_entregavel` (verdadeiro);
+  - `has_function_privilege('anon', <função>, 'EXECUTE')` = **falso** em todas;
+  - `has_function_privilege('service_role', <função>, 'EXECUTE')` = **verdadeiro** nas financeiras e de validação e **falso** em `decidir_entregavel`;
+  - `has_schema_privilege('anon', 'privado', 'USAGE')` = **falso**.
+- **Sem SQL dinâmico inseguro:** as migrações e funções não usam `EXECUTE` com texto construído (`EXECUTE format(…)`, `EXECUTE '…' ||`). Verificação estática em cada etapa: procurar `EXECUTE` dentro de corpos `plpgsql` nas migrações novas; resultado esperado: 0 ocorrências (verificação V5, secção 11.13).
 
 ### 6.4 `SECURITY DEFINER` e `search_path`
 
 - Todas as funções (privadas e de entrada) com `set search_path = ''` e nomes totalmente qualificados (`public.execucoes`, `pg_catalog.now()`).
-- Dono `postgres` (que tem `BYPASSRLS`, CONFIRMADO). As funções aplicam elas próprias as regras de dono (`where user_id = p_user_id`), porque o RLS não se aplica ao dono da função.
+- Dono `postgres` (que tem `BYPASSRLS`, CONFIRMADO). As funções aplicam elas próprias as regras de dono, porque o RLS não se aplica ao dono da função:
+  - nas funções do `service_role`, com `where user_id = p_user_id`;
+  - em `decidir_entregavel`, com `where user_id = auth.uid()`, sem parâmetro de utilizador (7.4).
 - Sem SQL dinâmico. Parâmetros com tipos estritos (`uuid`, `integer`, `numeric(10,6)`), validados no início de cada função.
 - O Security Advisor tem de continuar com 0 alertas (`function_search_path_mutable` incluído).
 
@@ -359,8 +394,26 @@ O servidor (rotas Next.js na Vercel) usa um **segundo cliente Supabase**, só do
 ### 7.3 Mecanismo
 
 1. **Trigger de campos protegidos** (`BEFORE INSERT OR UPDATE`) em `entregaveis`, `preferencias` e `marcas`:
-   - quando `current_user = 'authenticated'` (pedido do navegador ou da rota com a sessão), recusa qualquer alteração de `validado_tecnica`, `validado_comercial`, `parecer_revisor` e `origem = 'sistema'`; no INSERT força esses campos aos valores por omissão.
-   - Dentro das funções `SECURITY DEFINER`, `current_user` é o dono da função (`postgres`), por isso o servidor consegue gravar. **Esta distinção só funciona porque o caminho privilegiado usa outro papel** (D-G6-1).
+   - **A função do trigger é obrigatoriamente `SECURITY INVOKER`** (o valor por omissão do PostgreSQL, declarado de forma explícita na migração), com `set search_path = ''`.
+     - Motivo: numa função `SECURITY DEFINER`, `current_user` é sempre o dono da função (`postgres`). A verificação seria sempre falsa e a proteção nunca atuaria.
+     - Numa função INVOKER, `current_user` é o papel de quem executou a instrução que disparou o trigger.
+   - **Caminho `authenticated`** (navegador, ou rota com a sessão do utilizador):
+     - `current_user = 'authenticated'`;
+     - no UPDATE, o trigger recusa (erro, nada muda) qualquer alteração de `validado_tecnica`, `validado_comercial`, `parecer_revisor`, `revisor_execucao_id` e a passagem para `origem = 'sistema'`;
+     - no INSERT, força esses campos aos valores por omissão (`false`, `null`, `origem ≠ 'sistema'`).
+   - **Caminho privilegiado** (funções `SECURITY DEFINER` de `privado`, chamadas pelo `service_role` ou, no caso de `decidir_entregavel`, por `authenticated`):
+     - a instrução que dispara o trigger corre dentro da DEFINER, por isso `current_user = 'postgres'` (dono da função) e o trigger deixa gravar;
+     - as regras de negócio (parecer aprovado, dono, transição válida) são aplicadas pela própria função e pelos checks da base (ponto 3).
+   - **Distinção de privilégios:** a proteção assenta em dois factos.
+     - (a) Só as funções DEFINER mudam `current_user` para `postgres`.
+     - (b) `authenticated` não tem EXECUTE em nenhuma função que grave campos do sistema. A única que pode executar, `decidir_entregavel`, só grava `estado`, `validado_preferencia` e a decisão, nunca `validado_tecnica`, `validado_comercial` nem `parecer_revisor` (7.4).
+     - **Esta distinção só funciona porque o caminho privilegiado usa outro papel** (D-G6-1).
+   - **Testes obrigatórios (etapa E):**
+     - T1. Com `set local role authenticated` e claims de A: INSERT com `validado_tecnica = true` → gravado como `false`. UPDATE para `validado_tecnica = true`, `validado_comercial = true`, `parecer_revisor` ou `origem = 'sistema'` → recusado. Testar nas 3 tabelas.
+     - T2. Com `set local role service_role`, a função privilegiada de validação grava `validado_tecnica = true` com parecer aprovado → aceite. Sem parecer aprovado → recusado pelo check.
+     - T3. `decidir_entregavel` chamada por `authenticated` aprova (`validado_preferencia = true`), mas não consegue alterar `validado_tecnica`.
+     - T4. `pg_proc.prosecdef = false` para a função do trigger.
+     - Os testes T1–T4 correspondem à verificação V6 (secção 11.13).
 2. **`entregaveis` sem escrita direta:** depois da etapa E, `authenticated` fica só com SELECT em `entregaveis`. Todas as escritas passam por funções (geração e revisão pelo servidor; decisões humanas por `decidir_entregavel`).
 3. **Checks na base** (defesa em profundidade, já previstos no contrato MVP-1A, 2.2):
    - `estado <> 'aprovado' or (parecer_revisor->>'resultado' = 'aprovado' and validado_tecnica)`;
@@ -370,8 +423,27 @@ O servidor (rotas Next.js na Vercel) usa um **segundo cliente Supabase**, só do
 
 ### 7.4 Decisão humana com histórico imutável
 
-- Função `decidir_entregavel(id, decisao, comentario)` (lógica em `privado`, entrada em `public`), **executável por `authenticated`**. Aqui a identidade vem de `auth.uid()`, porque quem decide é mesmo o utilizador; não há parâmetro `user_id`.
-- Valida: o entregável pertence a `auth.uid()`; é a versão viva do grupo; a transição está na tabela do contrato MVP-1A (3.2); `corrigir` e `rejeitar` têm comentário (1–1000 caracteres); aprovar exige parecer aprovado.
+- Função `decidir_entregavel(id, decisao, comentario, chave_idempotencia)` (lógica em `privado`, entrada em `public`). É a **única exceção** à regra de que `authenticated` não executa funções privilegiadas (6.2). Aqui a identidade vem de `auth.uid()`, porque quem decide é mesmo o utilizador; não há parâmetro `user_id`.
+- **Permissões mínimas** (concedidas só na etapa E, nunca antes):
+  - `GRANT USAGE ON SCHEMA privado TO authenticated`;
+  - `GRANT EXECUTE` em `privado.decidir_entregavel` e em `public.decidir_entregavel` a `authenticated`;
+  - todas as outras funções de `privado` continuam sem EXECUTE para `authenticated` (matriz da 6.2).
+  - O `USAGE` no esquema não dá acesso a nenhuma função sem `EXECUTE` próprio, nem a tabelas: `privado` não tem tabelas.
+- **Validação do proprietário:** `auth.uid()` não nulo (anónimo ou chave secreta → erro); o entregável pertence a `auth.uid()` (outro dono → erro igual ao de "não existe", para não revelar ids).
+- **Proteção contra decisões falsas:**
+  - a função só aceita `decisao in ('aprovar','corrigir','rejeitar')`;
+  - só atua na versão viva do grupo e só em transições da tabela do contrato MVP-1A (3.2);
+  - `corrigir` e `rejeitar` exigem comentário (1–1000 caracteres);
+  - aprovar exige `parecer_revisor->>'resultado' = 'aprovado'` e `validado_tecnica = true`, que só o servidor grava (7.3);
+  - a função **nunca** escreve `validado_tecnica`, `validado_comercial`, `parecer_revisor` nem `origem = 'sistema'`;
+  - a chave de idempotência evita decisões duplicadas (3.9);
+  - cada decisão fica registada em `decisoes_entregaveis`.
+- **Testes obrigatórios (etapa E):**
+  - D1. `has_function_privilege('authenticated', 'public.decidir_entregavel(…)', 'EXECUTE')` = verdadeiro, e falso para todas as outras funções de `privado` e `public` (6.3).
+  - D2. Utilizador B a decidir sobre um entregável de A → recusado, sem alteração e sem evento.
+  - D3. Aprovar sem parecer aprovado → recusado.
+  - D4. Chamada com a chave secreta (`auth.uid()` nulo) → recusada.
+  - D5. `auth.uid()` dentro da DEFINER devolve o `sub` das claims da sessão. É **HIPÓTESE forte** (`auth.uid()` lê `request.jwt.claims`, um parâmetro da sessão, e não o papel) e é verificada aqui (verificação V3, secção 11.13).
 - Ao aprovar: `estado = 'aprovado'`, `validado_preferencia = true`.
 - Nova tabela **`decisoes_entregaveis`** (só acrescentar): `id`, `entregavel_id`, `user_id`, `versao`, `decisao` (`aprovar`/`corrigir`/`rejeitar`), `estado_anterior`, `estado_novo`, `comentario`, `criado_em` (relógio da base). Escrita só pela função; o dono lê as suas; ninguém altera nem apaga (exceto a cascata ao apagar a conta).
 - "Lembrar para as próximas vezes": a mesma função cria a preferência com `origem = 'correcao'`, `ambito = 'copy'`, `validado_preferencia = true` (contrato MVP-1A, secção 4).
@@ -400,7 +472,7 @@ Não há triggers (0 no esquema `public`). Um PC com o relógio errado grava dat
 - **INSERT não é alterado:** a importação de dados locais (`migracao-local.tsx`) continua a conservar as datas originais de `criado_em` e `atualizado_em`.
 - Efeito numa importação que atualize uma linha existente: a data passa a ser a do momento da importação. Aceite e documentado.
 - O código pode continuar a enviar `atualizado_em`; o valor é ignorado no UPDATE. A interface passa a usar a linha devolvida pela base (o `mudarEstado` atualiza hoje a cache com a hora local; corrigir na etapa B ou E).
-- `EXECUTE` da função de trigger: revogado de `PUBLIC`, `anon` e `authenticated` (os triggers não precisam dele).
+- `EXECUTE` da função de trigger: revogado de `PUBLIC`, `anon` e `authenticated`. Que o PostgreSQL não verifica o `EXECUTE` de uma função de trigger quando o trigger dispara é **HIPÓTESE forte**. É verificado na etapa E: um UPDATE feito como `authenticated` tem de atualizar `atualizado_em` mesmo sem EXECUTE (verificação V6, secção 11.13).
 - **Nenhum trigger é criado nesta etapa.** Entra na etapa E (secção 10).
 
 ---
@@ -415,7 +487,10 @@ Depois das etapas A–E, a referência atual (22 objetos, 1 função, 0 triggers
 
 Ordem obrigatória: **A → B → C → D → E → F**. Cada etapa aplica-se primeiro no projeto de **testes**; a produção só recebe uma migração depois de a etapa equivalente passar em testes, numa etapa própria e com autorização para a organização Pro. **Nenhuma permissão atual é revogada antes de B e C estarem concluídas e validadas.**
 
-Pré-requisitos comuns: decisões D-G6-1 a D-G6-4 aprovadas; G1 aplicada em produção (dependência 11.3); separação de ambientes (D-G6-4) antes de B.
+Pré-requisitos comuns:
+- decisões D-G6-1 a D-G6-4 aprovadas;
+- **separação de ambientes (D-G6-4) em vigor antes de B**, ou seja, antes de qualquer push com a adaptação dos serviços, porque hoje um push para `mvp-1` gera um Preview ligado à base de produção (11.1);
+- **antes de qualquer alteração em produção** (A, B, D ou E em produção): G1 aplicada em produção (11.3) e o histórico de migrações alinhado entre os ficheiros do repositório e os dois projetos (11.5). Uma etapa em produção não começa enquanto `list_migrations` de produção e os ficheiros de `supabase/migrations/` não coincidirem em versões e ordem.
 
 ### A. Funções financeiras aditivas
 
@@ -425,7 +500,7 @@ Pré-requisitos comuns: decisões D-G6-1 a D-G6-4 aprovadas; G1 aplicada em prod
 | Ficheiros | `supabase/migrations/…_integridade_financeira.sql` (novo) |
 | Conteúdo | Esquema `privado`; colunas novas em `execucoes` (3.1); estado `por_reconciliar`; tabela `execucoes_eventos` com RLS de leitura do dono; funções `reservar`, `iniciar`, `concluir`, `falhar`, `reconciliar` (privadas + entrada em `public`); trigger de imutabilidade dos estados finais; `GRANT/REVOKE` de 6.2–6.3. **Não revoga nada existente** |
 | Segurança | `search_path = ''`; `EXECUTE` só para `service_role`; RLS em `execucoes_eventos`; Security Advisor 0 alertas |
-| Critérios | (1) migração aplicada só em testes; (2) `has_function_privilege` = falso para `anon` e `authenticated`, verdadeiro para `service_role`, em todas as funções novas; (3) RPC com sessão de utilizador → `42501`; (4) F1–F11 PASS em SQL; (5) a mesma chave de idempotência devolve a mesma execução; (6) UPDATE direto numa execução final é recusado; (7) o código atual (teste de ligação) continua a funcionar sem alterações; (8) Security Advisor 0 alertas |
+| Critérios | (1) migração aplicada só em testes; (2) `has_function_privilege` conforme a matriz da 6.2 em todas as funções (6.3): falso para `anon` e `authenticated`, verdadeiro para `service_role` nas funções financeiras; (3) chamada simulada em SQL com `set local role authenticated` → `42501`; (4) F1–F11 PASS em SQL; (5) a mesma chave de idempotência devolve a mesma execução; chave nula → recusada; (6) UPDATE direto numa execução final é recusado; (7) o código atual (teste de ligação) continua a funcionar sem alterações; (8) Security Advisor 0 alertas; (9) 0 ocorrências de SQL dinâmico nas funções novas (V5); (10) linhas antigas com `chave_idempotencia` distinta e não nula; (11) `auth.uid()` nulo dentro das funções no caminho `service_role` (simulado em SQL; prova HTTP em V1) |
 | Testes | Fronteiras F1–F11; idempotência; imutabilidade; permissões por papel |
 | Riscos | Baixo: nada usa ainda as funções. A chave de idempotência por omissão nas linhas antigas tem de ser única |
 | Reversão | `drop schema privado cascade`; `drop table execucoes_eventos`; `drop function` das entradas em `public`; `alter table … drop column` das colunas novas; repor o check de `estado` |
@@ -434,10 +509,11 @@ Pré-requisitos comuns: decisões D-G6-1 a D-G6-4 aprovadas; G1 aplicada em prod
 
 | Item | Conteúdo |
 |---|---|
-| Pré-requisitos | A concluída; D-G6-4 em vigor (Preview e desenvolvimento ligados à base de testes); chave secreta de testes criada pelo dono no painel e colocada por ele na Vercel (nunca no chat) |
-| Ficheiros | `src/lib/supabase/admin.ts` (novo, `server-only`); `src/lib/ia/financeiro.ts` (novo); `src/lib/ia/teste-ligacao.ts`; `src/app/api/ia/teste-ligacao/route.ts` (aceita `chave_idempotencia`); `src/components/ia/painel-assistente.tsx` (gera a chave por clique); `src/lib/ia/execucoes.ts` e `estado.ts` (leituras mantêm-se); `.env.example` (documenta a variável, sem valor) |
+| Pré-requisitos | A concluída; **D-G6-4 em vigor antes de qualquer push desta etapa** (Preview e desenvolvimento ligados à base de testes; nenhum Preview ligado à produção); **chave secreta exclusiva de testes** (`sb_secret_…` do projeto `vendaflow-testes`), criada pelo dono no painel e colocada por ele na Vercel só nos ambientes Preview e Development (nunca no chat; nunca a de produção nesses ambientes) |
+| Ficheiros | `src/lib/supabase/admin.ts` (novo, `server-only`); `src/lib/ia/financeiro.ts` (novo); `src/lib/ia/teste-ligacao.ts`; `src/app/api/ia/teste-ligacao/route.ts` (aceita `chave_idempotencia`); `src/components/ia/painel-assistente.tsx` (gera a chave por clique); **`src/lib/ia/limites.ts`** (regra de expiração da 3.5); **`src/lib/ia/limites.test.ts`** (testes da regra nova e das fronteiras); `src/lib/ia/execucoes.ts` e `estado.ts` (leituras mantêm-se; passam a ler `origem_custo` e o gasto global); `.env.example` (documenta a variável, sem valor) |
 | Segurança | `user_id` só de `getClaims()`; chave secreta só em `admin.ts`; sem `NEXT_PUBLIC_`; repetição única de `concluir`; `falhar` com `consumiu` correto por tipo de erro |
-| Critérios | (1) `teste-ligacao.ts` sem INSERT/UPDATE diretos em `execucoes`; (2) nenhuma rota lê `user_id` do pedido; (3) a chave secreta não aparece em `.next/static` nem no Git; (4) todos os testes unitários existentes passam, mais os novos (idempotência, mapeamento de erros para `consumiu`, módulo financeiro com cliente simulado); (5) `npm run check` e `npm run build` passam |
+| Regra nova em `limites.ts` | `custoQueConta` passa a seguir a tabela da 3.5: `pendente` expirado → 0; `em_curso` expirado → reserva inteira; `por_reconciliar` → reserva inteira. Hoje um `em_curso` expirado conta o custo estimado, que é 0 se a gravação final falhou. Os testes atuais que fixam o comportamento antigo (`"reserva com mais de 10 minutos expira (execução interrompida)"`, em `limites.test.ts`) são **reescritos** para a regra nova, nunca apagados sem substituto |
+| Critérios | (1) `teste-ligacao.ts` sem INSERT/UPDATE diretos em `execucoes`; (2) nenhuma rota lê `user_id` do pedido; (3) a chave secreta não aparece em `.next/static` nem no Git; (4) todos os testes unitários existentes passam, mais os novos (idempotência, mapeamento de erros para `consumiu`, módulo financeiro com cliente simulado); (5) `npm run check` e `npm run build` passam; (6) `limites.test.ts` cobre a regra da 3.5 (os 5 estados, dentro e fora da validade, incluindo 9:59 e 10:01 min) e as fronteiras: **$0,500000 permitido / $0,500001 bloqueado por operação; dia $4,50 + $0,50 = $5,00 permitido / + $0,500001 bloqueado; mês $29,90 + $0,10 = $30,00 permitido / + $0,100001 bloqueado**; (7) **paridade**: um ficheiro único de casos (F1–F11) é usado pelos testes de `limites.ts` e pelo script SQL da etapa C, com resultados esperados iguais; (8) o painel mostra os valores calculados por `limites.ts` a partir das mesmas linhas de `execucoes` (teste de componente ou de browser com dados simulados), separando "gasto estimado" de "reservado agora" (3.1) |
 | Testes | Unitários (vitest) com o cliente Supabase simulado; nenhum pedido real à Anthropic nesta etapa |
 | Riscos | Médio: é o único fluxo de IA em produção. Mitigação: as permissões atuais continuam em vigor, por isso a versão anterior do código continua a funcionar se for preciso voltar atrás |
 | Reversão | Reverter o commit; as funções da etapa A ficam sem uso e não incomodam |
@@ -448,7 +524,7 @@ Pré-requisitos comuns: decisões D-G6-1 a D-G6-4 aprovadas; G1 aplicada em prod
 |---|---|
 | Pré-requisitos | B concluída e publicada no Preview ligado à base de testes |
 | Ficheiros | Nenhum de código; relatório da etapa |
-| Critérios | (1) teste de ligação no Preview grava `concluida` com custo < $0,01, `origem_custo = 'tokens_reportados'` e eventos `reservada → iniciada → concluida`; (2) duplo clique → 1 execução; (3) C1–C5 PASS; (4) erro forçado na gravação final → `por_reconciliar` com custo assumido = reserva (nunca $0); (5) 401 com chave Anthropic falsa → `falhou`, custo 0; (6) paridade 5.4 PASS |
+| Critérios | (1) teste de ligação no Preview grava `concluida` com custo < $0,01, `origem_custo = 'tokens_reportados'` e eventos `reservada → iniciada → concluida`; (2) duplo clique → 1 execução; (3) C1–C5 PASS; (4) erro forçado na gravação final → `por_reconciliar` com custo assumido = reserva (nunca $0); (5) 401 com chave Anthropic falsa → `falhou`, custo 0; (6) paridade 5.4 PASS (SQL, TypeScript e painel); (7) **V1**: RPC real por HTTP com a chave secreta de testes funciona, e a mesma RPC com a sessão de um utilizador é recusada (registar o código HTTP devolvido); (8) **V2**: `current_setting('statement_timeout')` e `current_setting('lock_timeout')` devolvidos por uma função de diagnóstico temporária, só em testes, chamada por RPC com a chave secreta (registar os valores; apagar a função no fim); (9) `usage.iterations` das respostas reais confirma ou revê `M` (3.6) |
 | Testes | C1–C5 (script com ligações paralelas, chave secreta de testes); F1–F11; testes de browser do assistente |
 | Custos | Teste real com a Anthropic só com autorização expressa e chave de testes com limite próprio (D-G6-4); custo previsto < $0,05 |
 | Riscos | Baixo (só testes) |
@@ -458,7 +534,7 @@ Pré-requisitos comuns: decisões D-G6-1 a D-G6-4 aprovadas; G1 aplicada em prod
 
 | Item | Conteúdo |
 |---|---|
-| Pré-requisitos | C com todos os critérios PASS **em testes**; B publicada em produção (depois de A aplicada em produção) e um teste de ligação real em produção concluído pelo caminho novo |
+| Pré-requisitos | C com todos os critérios PASS **em testes**; G1 em produção e histórico de migrações alinhado (11.3, 11.5); B publicada em produção (depois de A aplicada em produção) e um teste de ligação real em produção concluído pelo caminho novo |
 | Ficheiros | `supabase/migrations/…_execucoes_so_leitura.sql` (novo) |
 | Conteúdo | `revoke insert, update, delete on public.execucoes from authenticated`; remover as políticas de INSERT, UPDATE e DELETE de `execucoes` (SELECT mantém-se) |
 | Critérios | (1) o dono, com a sua sessão, recebe `42501` em INSERT/UPDATE/DELETE; (2) SELECT funciona e o painel mostra os mesmos valores; (3) o teste de ligação funciona; (4) repetir G.3 adaptada (acesso cruzado continua 0; o próprio dono já não escreve); (5) Security Advisor 0 alertas |
@@ -472,7 +548,7 @@ Pré-requisitos comuns: decisões D-G6-1 a D-G6-4 aprovadas; G1 aplicada em prod
 | Pré-requisitos | D concluída; contrato MVP-1A aprovado nas partes de entregáveis; antes de qualquer código de entregáveis do MVP-1B |
 | Ficheiros | `supabase/migrations/…_validacoes_protegidas.sql` (novo); `supabase/migrations/…_atualizado_em.sql` (novo); opcional: limpeza de `use-produtos.ts` e `mapeamento.ts` |
 | Conteúdo | Trigger de campos protegidos (7.3); colunas `parecer_revisor`, `revisor_execucao_id`; checks (7.3); `decidir_entregavel` + `decisoes_entregaveis` (7.4); `entregaveis` só leitura para `authenticated`; trigger `atualizado_em` nas 6 tabelas (8.2) |
-| Critérios | (1) `authenticated` não grava `validado_tecnica`/`validado_comercial = true` nem `origem = 'sistema'` (INSERT e UPDATE, 3 tabelas); (2) o dono aprova, corrige e rejeita pela função e cada decisão fica em `decisoes_entregaveis` com `user_id` e data; (3) aprovar sem parecer aprovado → recusado; (4) `validado_comercial = true` → recusado; (5) UPDATE em qualquer tabela → `atualizado_em` = relógio da base; INSERT conserva a data enviada; (6) preferências e marcas continuam editáveis no ecrã; (7) Security Advisor 0 alertas |
+| Critérios | (0) testes T1–T4 (7.3) e D1–D5 (7.4) PASS; `has_function_privilege` conforme a matriz da 6.2, com a exceção de `decidir_entregavel` e mais nenhuma; (1) `authenticated` não grava `validado_tecnica`/`validado_comercial = true` nem `origem = 'sistema'` (INSERT e UPDATE, 3 tabelas); (2) o dono aprova, corrige e rejeita pela função e cada decisão fica em `decisoes_entregaveis` com `user_id` e data; (3) aprovar sem parecer aprovado → recusado; (4) `validado_comercial = true` → recusado; (5) UPDATE em qualquer tabela → `atualizado_em` = relógio da base, mesmo sem EXECUTE de `authenticated` na função de trigger (V6); INSERT conserva a data enviada; (6) preferências e marcas continuam editáveis no ecrã; (7) Security Advisor 0 alertas |
 | Riscos | Baixo hoje (sem código que use estes campos); alto se o MVP-1B começar sem esta etapa |
 | Reversão | `drop trigger`/`drop function`; `drop table decisoes_entregaveis`; repor os privilégios de `entregaveis`; remover colunas e checks novos |
 
@@ -492,9 +568,9 @@ Pré-requisitos comuns: decisões D-G6-1 a D-G6-4 aprovadas; G1 aplicada em prod
 |---|---|---|---|
 | 11.1 | **Preview ligado à base de produção** (11 Previews antigos) | B, C | Aberta (D-G6-4) |
 | 11.2 | **Login real** (Auth → JWT → PostgREST) não testado; o contentor de trabalho bloqueia o endereço do projeto de testes | C (concorrência e teste real) | NÃO VERIFICADO |
-| 11.3 | **G1 aplicada só em testes**; falta produção | A em produção | Aberta |
-| 11.4 | **Commit G1 (`c5d6a18`) só local**; cabeçalho do ficheiro desatualizado ("PENDENTE") | Rastreabilidade | Aberta |
-| 11.5 | **Versões das migrações divergentes**: testes `20261213191415…` contra ficheiros `20261212120000…` | Aplicação ordenada em produção | Aberta |
+| 11.3 | **G1 aplicada só em testes**; falta produção | **Qualquer etapa em produção** (pré-requisito comum, secção 10) | Aberta |
+| 11.4 | **Commits só locais**: G1 (`c5d6a18`, cabeçalho do ficheiro desatualizado, "PENDENTE"), contrato (`8a13fec`) e a correção G.7-A.3. O push gera um Preview ligado à produção enquanto 11.1 estiver aberta | Rastreabilidade | Aberta |
+| 11.5 | **Versões das migrações divergentes**: testes `20261213191415…` contra ficheiros `20261212120000…` | **Qualquer etapa em produção** (pré-requisito comum, secção 10) | Aberta |
 | 11.6 | **Coerência produto/oferta** em `entregaveis` não obrigatória | MVP-1B (decisão) | Aberta |
 | 11.7 | **Limite mensal na consola da Anthropic** ($30 documentado no `CLAUDE.md`) | Travão final | NÃO VERIFICADO |
 | 11.8 | **Registo público de contas**: produção documentada como desativada (Bloco 4, `CLAUDE.md`), por reconfirmar; projeto de testes por verificar | D-G6-3 | Por reconfirmar |
@@ -503,15 +579,54 @@ Pré-requisitos comuns: decisões D-G6-1 a D-G6-4 aprovadas; G1 aplicada em prod
 | 11.11 | **Esquemas expostos** na Data API (testes e produção) | A | NÃO VERIFICADO |
 | 11.12 | `service_role` sem CRUD nas tabelas | — | Passa a ser **intencional** (6.5) |
 
+### 11.13 Verificações técnicas ainda não demonstradas
+
+Nenhuma destas verificações está feita. Cada uma tem uma etapa e um critério; enquanto não passar, o ponto continua HIPÓTESE ou NÃO VERIFICADO.
+
+| # | Verificação | Como | Etapa | Estado |
+|---|---|---|---|---|
+| V1 | RPC real por HTTP (Data API → entrada `public` → função `privado`) com a chave secreta; recusa com a sessão do utilizador | Script a partir de um ambiente com rede para o projeto de testes (o contentor atual bloqueia o endereço) | C (critério 7) | NÃO VERIFICADO |
+| V2 | `statement_timeout` / `lock_timeout` efetivos no caminho `service_role` | Função de diagnóstico temporária, só em testes | C (critério 8) | HIPÓTESE (5.1) |
+| V3 | `auth.uid()` dentro de `SECURITY DEFINER` devolve o `sub` da sessão; nulo com a chave secreta | SQL com claims simuladas (A, E) e HTTP real (C) | A (11), E (D5) | HIPÓTESE forte |
+| V4 | Chave secreta **exclusiva de testes**, só em Preview e Development; a de produção só em Production | Lista de variáveis da Vercel por ambiente (nomes, nunca valores), verificada pelo dono | Antes de B | NÃO VERIFICADO |
+| V5 | Ausência de SQL dinâmico inseguro | Procurar `EXECUTE` em corpos `plpgsql` das migrações novas: 0 | A, E | Por fazer |
+| V6 | Comportamento dos triggers: INVOKER (T1–T4) e trigger sem EXECUTE a disparar | SQL em testes | E | HIPÓTESE forte |
+| V7 | EXECUTE das funções privadas conforme a matriz da 6.2 | `has_function_privilege` (6.3) | A, E, F | Por fazer |
+| V8 | Separação do Preview (D-G6-4) antes de qualquer push da etapa B | Variáveis da Vercel por ambiente + Preview novo a apontar para `xgslodqvuzpithhmpnwg` | Antes de B | Aberta (11.1) |
+| V9 | G1 em produção e histórico de migrações alinhado antes de qualquer alteração em produção | `list_migrations` de produção contra `supabase/migrations/` | Antes de A em produção | Aberta (11.3, 11.5) |
+
 ---
 
 ## 12. Questões em aberto para o Product Owner
 
 1. Aprovar ou rejeitar D-G6-1 a D-G6-4 (secção 1).
-2. Confirmar no painel do Supabase de produção: registo público de contas (11.8) e esquemas expostos (11.11).
+2. Confirmar no painel do Supabase (produção e testes): registo público de contas (11.8) e esquemas expostos (11.11); e na Vercel, por ambiente, a separação das chaves (V4, V8).
 3. Confirmar na consola da Anthropic o limite mensal de $30 (11.7).
 4. Autorizar, na etapa C, um teste real com a Anthropic com chave de testes (custo previsto < $0,05).
 5. Aceitar que uma execução de resultado desconhecido conta a **reserva inteira** até ser reconciliada (3.8).
+
+---
+
+## 13. Correspondência com a revisão G.7-A.2
+
+Correções aplicadas na G.7-A.3. A numeração é a da secção 9 do relatório G.7-A.2.
+
+| # | Ponto da revisão | Onde foi corrigido |
+|---|---|---|
+| 1 | Trigger da 7.3 obrigatoriamente `SECURITY INVOKER`, com testes dos dois caminhos | 7.3 (T1–T4); 11.13 V6; 10.E critério 0 |
+| 2 | Contradição 6.2/6.3 contra 7.4: exceção mínima para `decidir_entregavel` | 6.2 (matriz); 6.3 (`has_function_privilege`); 6.4; 7.4 (permissões, dono, D1–D5) |
+| 3 | `limites.ts` e `limites.test.ts` na etapa B; regra de expiração; paridade SQL / TypeScript / painel; fronteiras $0,50 / $5 / $30 | 3.5; 10.B (ficheiros, regra nova, critérios 6–8); 10.C critério 6 |
+| 4 | Commit `8a13fec` como referência documental | 0.1 |
+| 5 | 3.5: `em_curso` expirado nunca passa a custo zero; `pendente` expirado sem chamada à IA diferenciado | 3.5 (tabela); 3.8 |
+| 6 | `user_id` em `reconciliar` | 3.3 |
+| 7 | `default gen_random_uuid()` só para as linhas antigas; chave explícita obrigatória nas chamadas novas | 3.1; 10.A critérios 5 e 10 |
+| 8 | Multiplicador de reserva | 3.6 (`M = 1` justificado; condições para `M = 2`); 10.C critério 9 |
+| 9 | `statement_timeout` reclassificado como hipótese no caminho `service_role` | 5.1; 11.13 V2 |
+| 10 | Verificações técnicas por demonstrar (RPC real, chave de testes, `auth.uid()` em DEFINER, SQL dinâmico, EXECUTE, triggers) | 6.2(4); 6.3; 7.4 D5; 8.2; 10.A (9, 11); 10.C (7, 8); 11.13 V1–V7 |
+| 11 | Harmonização da idempotência com o contrato MVP-1A | 3.9 |
+| 12 | Preview separado antes de B; G1 e histórico de migrações antes de qualquer alteração em produção | 10 (pré-requisitos comuns); 10.B; 10.D; 11.3; 11.4; 11.5; 11.13 V8–V9 |
+
+As decisões D-G6-1 a D-G6-4 continuam em estado **PROPOSTA**. Os limites ($0,50 / $5 / $30), as regras de negócio e as colunas existentes não mudam.
 
 ---
 
