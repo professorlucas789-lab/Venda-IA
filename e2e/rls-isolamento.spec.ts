@@ -22,7 +22,10 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
  *   RLS_SUPABASE_URL=https://xgslodqvuzpithhmpnwg.supabase.co
  *   RLS_SUPABASE_PUBLISHABLE_KEY=sb_publishable_…
  *   RLS_EMAIL_A, RLS_PASSWORD_A, RLS_EMAIL_B, RLS_PASSWORD_B
- *   E2E_BASE_URL=<qualquer URL>  (impede que o Playwright arranque a app local com o .env.local)
+ *
+ * Corre só com a configuração isolada (sem webServer, sem browser):
+ *   npx playwright test --config=playwright.rls.config.ts
+ * A configuração padrão (playwright.config.ts) ignora este ficheiro.
  *
  * Nunca imprime palavras-passe, emails, JWTs, cookies, tokens de renovação nem chaves.
  */
@@ -52,9 +55,6 @@ function validarAmbiente(): Ambiente {
   if (env.RLS_TESTE_REAL !== "1") erros.push("RLS_TESTE_REAL tem de ser 1.");
   if (env.RLS_ESCRITA_AUTORIZADA !== REF_TESTES) {
     erros.push(`RLS_ESCRITA_AUTORIZADA tem de ser exatamente a referência do projeto de testes (${REF_TESTES}).`);
-  }
-  if (!env.E2E_BASE_URL) {
-    erros.push("Defina E2E_BASE_URL para o Playwright não arrancar a app local (que usaria o .env.local).");
   }
 
   const url = env.RLS_SUPABASE_URL ?? "";
