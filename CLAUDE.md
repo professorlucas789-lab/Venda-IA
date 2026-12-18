@@ -95,7 +95,7 @@ Regra da oferta: custo = custo do produto × quantidade + **uma** entrega; infop
 
 **Dependências do utilizador para o MVP-0 (cumpridas):**
 - conta em console.anthropic.com com crédito;
-- limite mensal de $30 na conta;
+- ~~limite mensal de $30 na conta~~ **corrigido a 18/12/2026:** o limite da organização na consola é US$ 200.000 (máximo do nível) e a organização é partilhada com outras apps. O travão real é o **saldo pré-pago com recarga automática desativada**. O limite de $30 do VendaFlow existe só na app ($0,50 / $5 / $30) e, até à etapa A do contrato de integridade, pode ser contornado por quem tenha sessão;
 - chave da API criada e colocada **diretamente** na Vercel como `ANTHROPIC_API_KEY`, nunca no chat.
 
 ### Configuração do Supabase (Bloco 4)
@@ -216,3 +216,6 @@ Nota: o `npm run build` reescreve o `next-env.d.ts`. Não fazer commit dessa alt
 | Colaboração entre agentes como melhoria do VendaFlow Brain | Depois do MVP-1 (sem alterar o PRD) | Registada (H.11-R) |
 | Relatório escrito da H.11 em `docs/H11-RELATORIO.md` | Antes da etapa C do contrato de integridade | Registada |
 | Atualizar o remoto do clone para `professorlucas789-lab/Venda-IA` (o GitHub reencaminha o nome antigo) | Manutenção | Registada |
+| Workspace "vendaflow" na consola da Anthropic com limite próprio ($30/mês) e chave própria | Antes do teste real do MVP-1B (D-1A-12) | Registada |
+| Identificar a chave da Anthropic que consome Haiku 4.5 e Sonnet 4.6 (~$4–5/dia; não é o VendaFlow) | Custos, fora do VendaFlow | Registada |
+| Desligar "Automatically expose new tables" na Data API de produção | Pré-requisito da etapa A em produção (11.14) | Registada |
