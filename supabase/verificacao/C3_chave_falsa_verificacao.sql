@@ -1,12 +1,12 @@
 -- VendaFlow AI · Etapa C.3 (critério EC5) · Chave Anthropic falsa no Preview
 -- Onde correr: SQL Editor do projeto de TESTES (vendaflow-testes). Nunca em produção.
--- Só leitura: não altera nada. Mostra as execuções de teste de ligação dos últimos 30 minutos,
+-- Só leitura: não altera nada. Mostra as execuções de teste de ligação das últimas 24 horas,
 -- com os eventos de cada uma e o veredicto dos critérios C3-4, C3-5 e C3-6.
 with ult as (
   select e.*
     from public.execucoes e
    where e.tipo = 'teste_ligacao'
-     and e.criado_em > now() - interval '30 minutes'
+     and e.criado_em > now() - interval '24 hours'
 ), ev as (
   select x.execucao_id,
          string_agg(x.evento, ' → ' order by x.id) as eventos,
