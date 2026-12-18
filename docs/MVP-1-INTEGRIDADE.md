@@ -1,6 +1,6 @@
 # Contrato de Integridade — Custos de IA e Validações do Brain
 
-VendaFlow AI · Etapa MVP-1A.2-G.7-A · 13/12/2026 · Revisto na G.7-A.3 (correções da revisão G.7-A.2, secção 13) · Estado: **PROPOSTA (aguarda aprovação)**
+VendaFlow AI · Etapa MVP-1A.2-G.7-A · 13/12/2026 · Revisto na G.7-A.3 (correções da revisão G.7-A.2, secção 13) · Estado: **APROVADO** pelo Product Owner a 18/12/2026 (decisões D-G6-1 a D-G6-4 e custo assumido da secção 3.8)
 
 > Este documento é um **contrato técnico**. Não implementa nada. Define como os custos da IA e as validações do VendaFlow Brain ficam protegidos contra manipulação, e a ordem segura para lá chegar. Cada etapa de implementação só começa com aprovação expressa do Product Owner.
 >
@@ -39,16 +39,16 @@ Os testes G.1–G.5 confirmaram o **isolamento entre utilizadores** nas 6 tabela
 
 ---
 
-## 1. Decisões propostas (NÃO aprovadas)
+## 1. Decisões (aprovadas a 18/12/2026)
 
-Estas decisões estão **sujeitas à aprovação do Product Owner**. Nenhuma está aprovada por este documento. Enquanto não forem aprovadas, a implementação não começa.
+O Product Owner aprovou as quatro decisões a 18/12/2026, tal como estão redigidas. A aprovação não autoriza implementação: cada etapa (A a F) continua a exigir autorização expressa. As verificações pendentes (D-G6-3, V4, 11.7, 11.8, 11.11) não ficam cumpridas por esta aprovação.
 
 | # | Decisão proposta | Porquê | Alternativa | Estado |
 |---|---|---|---|---|
-| **D-G6-1** | As operações financeiras privilegiadas (reservar, iniciar, concluir, falhar, reconciliar) e as validações do sistema correm **só no servidor**, com uma credencial Supabase exclusiva do servidor. O navegador fica só com leitura em `execucoes`. | Única forma de impedir que o navegador, ou uma sessão roubada, falsifique custos ou validações (secção 0.2). | Funções SQL chamadas com a sessão do utilizador: atómicas e idempotentes, mas o dono continua a poder declarar um custo falso. Só aceitável com D3 (um só utilizador) **e** registo fechado. | PROPOSTA |
-| **D-G6-2** | Limite financeiro **global** da chave da Anthropic ($5/dia, $30/mês, soma de todas as contas), com `user_id` em cada execução para manter a **contabilidade individual**. O limite de $0,50 por operação mantém-se. | A chave da Anthropic é uma só. Hoje cada conta tem os seus $30 (CONFIRMADO: a leitura é filtrada pelo RLS). Com D3 (um só utilizador), global = individual. | Limite só por utilizador: o risco total cresce com o número de contas. | PROPOSTA |
-| **D-G6-3** | O **registo público de novas contas** no Supabase Auth fica **desativado** em produção e em testes. As contas são criadas só pelo dono, no painel. | A chave publicável é pública por natureza. Com o registo aberto, qualquer pessoa pode criar uma conta e usar a IA com a chave do dono. | Registo aberto com confirmação por e-mail: não impede contas de estranhos. | PROPOSTA · produção: **documentado como desativado** no Bloco 4 (`CLAUDE.md`, 12/12/2026), não reverificado nesta etapa; testes: **NÃO VERIFICADO** |
-| **D-G6-4** | Credenciais, projetos e ambientes de **testes separados da produção**: base de testes no desenvolvimento local e no Preview, base de produção só no ambiente Production da Vercel, uma chave secreta Supabase por ambiente, e (para testes reais de IA) uma chave Anthropic de testes com limite próprio. | Na redação (13/12) o Preview usava a base de produção. As etapas B e C deste plano não podem ser testadas sem esta separação. | Testar só em produção com utilizadores de teste: risco de tocar em dados reais. | PROPOSTA · **parte da base APLICADA na Vercel** (Preview e Development → `xgslodqvuzpithhmpnwg`; Production → `dfoxwpntwqrhnlppjzjp`; reconfirmado na H.11-R, 18/12/2026); **aguarda aprovação formal**. Chave secreta Supabase por ambiente e chave Anthropic de testes: por fazer |
+| **D-G6-1** | As operações financeiras privilegiadas (reservar, iniciar, concluir, falhar, reconciliar) e as validações do sistema correm **só no servidor**, com uma credencial Supabase exclusiva do servidor. O navegador fica só com leitura em `execucoes`. | Única forma de impedir que o navegador, ou uma sessão roubada, falsifique custos ou validações (secção 0.2). | Funções SQL chamadas com a sessão do utilizador: atómicas e idempotentes, mas o dono continua a poder declarar um custo falso. Só aceitável com D3 (um só utilizador) **e** registo fechado. | **APROVADA** (18/12/2026) |
+| **D-G6-2** | Limite financeiro **global** da chave da Anthropic ($5/dia, $30/mês, soma de todas as contas), com `user_id` em cada execução para manter a **contabilidade individual**. O limite de $0,50 por operação mantém-se. | A chave da Anthropic é uma só. Hoje cada conta tem os seus $30 (CONFIRMADO: a leitura é filtrada pelo RLS). Com D3 (um só utilizador), global = individual. | Limite só por utilizador: o risco total cresce com o número de contas. | **APROVADA** (18/12/2026) |
+| **D-G6-3** | O **registo público de novas contas** no Supabase Auth fica **desativado** em produção e em testes. As contas são criadas só pelo dono, no painel. | A chave publicável é pública por natureza. Com o registo aberto, qualquer pessoa pode criar uma conta e usar a IA com a chave do dono. | Registo aberto com confirmação por e-mail: não impede contas de estranhos. | **APROVADA** (18/12/2026) · produção: **documentado como desativado** no Bloco 4 (`CLAUDE.md`, 12/12/2026), não reverificado nesta etapa; testes: **NÃO VERIFICADO** |
+| **D-G6-4** | Credenciais, projetos e ambientes de **testes separados da produção**: base de testes no desenvolvimento local e no Preview, base de produção só no ambiente Production da Vercel, uma chave secreta Supabase por ambiente, e (para testes reais de IA) uma chave Anthropic de testes com limite próprio. | Na redação (13/12) o Preview usava a base de produção. As etapas B e C deste plano não podem ser testadas sem esta separação. | Testar só em produção com utilizadores de teste: risco de tocar em dados reais. | **APROVADA** (18/12/2026) · **parte da base APLICADA na Vercel** (Preview e Development → `xgslodqvuzpithhmpnwg`; Production → `dfoxwpntwqrhnlppjzjp`; reconfirmado na H.11-R, 18/12/2026). Chave secreta Supabase por ambiente e chave Anthropic de testes: por fazer |
 
 ---
 
@@ -488,7 +488,7 @@ Depois das etapas A–E, a referência atual (22 objetos, 1 função, 0 triggers
 Ordem obrigatória: **A → B → C → D → E → F**. Cada etapa aplica-se primeiro no projeto de **testes**; a produção só recebe uma migração depois de a etapa equivalente passar em testes, numa etapa própria e com autorização para a organização Pro. **Nenhuma permissão atual é revogada antes de B e C estarem concluídas e validadas.**
 
 Pré-requisitos comuns:
-- decisões D-G6-1 a D-G6-4 aprovadas;
+- decisões D-G6-1 a D-G6-4 aprovadas (**cumprido a 18/12/2026**);
 - **separação de ambientes (D-G6-4) em vigor antes de B**, ou seja, antes de qualquer push com a adaptação dos serviços. A separação das bases já está em vigor (11.1, fechada a 18/12/2026); falta a chave secreta Supabase exclusiva de testes (V4);
 - **antes de qualquer alteração em produção** (A, B, D ou E em produção): G1 aplicada em produção (11.3) e o histórico de migrações alinhado entre os ficheiros do repositório e os dois projetos (11.5). Uma etapa em produção não começa enquanto `list_migrations` de produção e os ficheiros de `supabase/migrations/` não coincidirem em versões e ordem.
 
@@ -599,11 +599,11 @@ Nenhuma destas verificações está feita. Cada uma tem uma etapa e um critério
 
 ## 12. Questões em aberto para o Product Owner
 
-1. Aprovar ou rejeitar D-G6-1 a D-G6-4 (secção 1).
+1. ~~Aprovar ou rejeitar D-G6-1 a D-G6-4 (secção 1).~~ **Respondida:** aprovadas a 18/12/2026.
 2. Confirmar no painel do Supabase (produção e testes): registo público de contas (11.8) e esquemas expostos (11.11); e na Vercel, por ambiente, a separação das chaves (V4, V8).
 3. Confirmar na consola da Anthropic o limite mensal de $30 (11.7).
 4. Autorizar, na etapa C, um teste real com a Anthropic com chave de testes (custo previsto < $0,05).
-5. Aceitar que uma execução de resultado desconhecido conta a **reserva inteira** até ser reconciliada (3.8).
+5. ~~Aceitar que uma execução de resultado desconhecido conta a **reserva inteira** até ser reconciliada (3.8).~~ **Respondida:** aceite a 18/12/2026.
 
 ---
 
@@ -626,8 +626,8 @@ Correções aplicadas na G.7-A.3. A numeração é a da secção 9 do relatório
 | 11 | Harmonização da idempotência com o contrato MVP-1A | 3.9 |
 | 12 | Preview separado antes de B; G1 e histórico de migrações antes de qualquer alteração em produção | 10 (pré-requisitos comuns); 10.B; 10.D; 11.3; 11.4; 11.5; 11.13 V8–V9 |
 
-As decisões D-G6-1 a D-G6-4 continuam em estado **PROPOSTA**. Os limites ($0,50 / $5 / $30), as regras de negócio e as colunas existentes não mudam.
+As decisões D-G6-1 a D-G6-4 foram **aprovadas** a 18/12/2026. Os limites ($0,50 / $5 / $30), as regras de negócio e as colunas existentes não mudam.
 
 ---
 
-ESTADO: PROPOSTA — AGUARDA APROVAÇÃO.
+ESTADO: APROVADO (18/12/2026). IMPLEMENTAÇÃO: AGUARDA AUTORIZAÇÃO POR ETAPA.

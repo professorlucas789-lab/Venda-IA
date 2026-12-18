@@ -41,7 +41,7 @@ Quando o utilizador disser **"estou de volta"**, dar o ponto de situação: bloc
 | 5A | Ofertas e textos por modelos (sem IA), link `wa.me`, aviso de políticas Meta | ✅ Concluído |
 | 00A–00C | Auditoria, PRD-V2 (VendaFlow AI) aprovado, documentação alinhada | ✅ Concluído |
 | MVP-0 | Fundação: camada de servidor, segredos, limites de custo, registo de execuções, Brain v1 | ✅ Concluído (12/12/2026) |
-| **MVP-1** | **Textos com IA (antigo 5B): Copywriter de Oferta, Copywriter de Conversa, Revisor, Analista Financeiro** | **→ Próximo (critérios a propor)** |
+| **MVP-1** | **Textos com IA (antigo 5B): Copywriter de Oferta, Copywriter de Conversa, Revisor, Analista Financeiro** | **→ Em curso:** contratos MVP-1A e de integridade aprovados (18/12/2026); MVP-1B por iniciar |
 | MVP-2 | Resultados reais (antigo Bloco 6): campanhas, pedidos, receita recebida, CPA e ROAS reais | Pendente |
 | MVP-3 | Orquestração mínima: Arquiteto no Modo B | Pendente |
 | MVP-4 | Meta Ads só em leitura: métricas e alertas (CPA, fadiga) | Pendente |
@@ -213,3 +213,6 @@ Nota: o `npm run build` reescreve o `next-env.d.ts`. Não fazer commit dessa alt
 | Ferramenta simples e amiga do utilizador: "com uma aprovação, a solução" | Todas as fases, a partir do MVP-0 | Aplicada como princípio 7 do PRD-V2 e regra do `CLAUDE.md` |
 | Comparar score atual e VOI com resultados reais | Depois de 10–20 produtos com resultados (MVP-2) | Registada |
 | Aljucy Stock como projeto próprio, com dados persistentes | Outro repositório | A aguardar decisão do utilizador |
+| Colaboração entre agentes como melhoria do VendaFlow Brain | Depois do MVP-1 (sem alterar o PRD) | Registada (H.11-R) |
+| Relatório escrito da H.11 em `docs/H11-RELATORIO.md` | Antes da etapa C do contrato de integridade | Registada |
+| Atualizar o remoto do clone para `professorlucas789-lab/Venda-IA` (o GitHub reencaminha o nome antigo) | Manutenção | Registada |

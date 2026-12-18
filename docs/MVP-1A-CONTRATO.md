@@ -1,6 +1,6 @@
 # MVP-1A — Contrato dos entregáveis de copywriting
 
-VendaFlow AI · Etapa MVP-1A · 13/12/2026 · Estado: **PROPOSTA (aguarda aprovação)**
+VendaFlow AI · Etapa MVP-1A · 13/12/2026 · Estado: **APROVADO** pelo Product Owner a 18/12/2026 (decisões D-1A-1 a D-1A-12, tal como redigidas)
 
 > Este documento define **o contrato técnico** dos entregáveis de copywriting e da sua aprovação. **Não implementa nada.** A implementação é o MVP-1B e só começa com aprovação expressa.
 > Hierarquia: [`PRD-V2.md`](PRD-V2.md) (oficial) → este contrato → código. As regras de negócio da secção 5 do [`PRD-MVP.md`](PRD-MVP.md) mantêm-se sem alterações.
@@ -362,6 +362,8 @@ Resultado esperado: o MVP-1B pode ser validado em Preview, com dados e gastos se
 ---
 
 ## 10. Decisões técnicas
+
+**Aprovação (18/12/2026):** o Product Owner aprovou as 12 decisões tal como estão nesta tabela. A D-1A-11 é aprovada nos termos da D-G6-1 (`MVP-1-INTEGRIDADE.md`). A aprovação não autoriza implementação: cada etapa do MVP-1B continua a exigir autorização expressa.
 
 | # | Decisão | Recomendação | Porquê |
 |---|---|---|---|
