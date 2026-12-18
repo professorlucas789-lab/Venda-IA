@@ -505,6 +505,37 @@ Pré-requisitos comuns:
 | Riscos | Baixo: nada usa ainda as funções. A chave de idempotência por omissão nas linhas antigas tem de ser única |
 | Reversão | `drop schema privado cascade`; `drop table execucoes_eventos`; `drop function` das entradas em `public`; `alter table … drop column` das colunas novas; repor o check de `estado` |
 
+#### Resultado da etapa A em testes (18/12/2026)
+
+**Estado: CONCLUÍDA EM TESTES** (com uma exceção aceite no critério 8). Produção: **não aplicada** (pré-requisitos 11.3, 11.5, 11.14 e 11.16 por cumprir).
+
+| Passo | O quê | Evidência |
+|---|---|---|
+| A.1 | Migração `supabase/migrations/20261218120000_integridade_financeira.sql`, verificação `supabase/verificacao/A_integridade_financeira_verificacao.sql` e reversão `supabase/verificacao/A_integridade_financeira_reversao.sql` (commit `aa00e77`) | PostgreSQL 16 local descartável: 110 PASS, 0 FAIL, antes e depois de reverter e reaplicar; reversão repõe o esquema anterior e recusa correr com execuções em `por_reconciliar`; `npm run check` com 192 testes |
+| A.2 | Aplicada pelo dono no SQL Editor do `vendaflow-testes` | Leitura prévia (esquema `privado` 0, check de estado 1, colunas novas 0, `execucoes` 0, abertas 0, utilizadores 2); "Success. No rows returned" |
+| A.3 | Script de verificação no `vendaflow-testes` | 114 linhas: **111 PASS**, 2 MANUAL, 1 INFO, **0 FAIL, 0 NÃO VERIFICADO** |
+
+| Critério 10.A | Resultado |
+|---|---|
+| 1 Só em testes | PASS (topo do painel "vendaflow-testes · FREE"; em produção só houve uma consulta de leitura, por engano de separador, sem alterações) |
+| 2 Matriz de EXECUTE | PASS (todas as funções de `privado` e `public`, incluindo a pré-existente `public.rls_auto_enable`: `anon` e `authenticated` sem EXECUTE) |
+| 3 `42501` para `authenticated` e `anon` | PASS |
+| 4 F1–F11 | PASS (ver desvio 1) |
+| 5 Idempotência | PASS |
+| 6 Imutabilidade dos estados finais | PASS |
+| 7 Fluxo atual do teste de ligação | PASS, simulado em SQL como `authenticated` com os mesmos comandos do código; prova pela aplicação na etapa C |
+| 8 Security Advisor | **PASS com exceção aceite pelo PO**: 0 erros, 0 sugestões e 0 avisos sobre a base de dados; 1 aviso de Auth fora do âmbito ("Leaked Password Protection Disabled"), ver 11.16 |
+| 9 Sem SQL dinâmico (V5) | PASS |
+| 10 Chaves das linhas antigas | PASS sem conteúdo em testes (`execucoes` vazia); provado na base local com linhas antigas |
+| 11 `auth.uid()` nulo no caminho `service_role` | PASS simulado em SQL; prova HTTP em V1 (etapa C) |
+
+Desvios e decisões registados na A.1:
+1. **F4:** com $4,50 + $0,500001 decide o limite por execução (`motivo = execucao`), porque a ordem é execução → mês → dia (igual a `limites.ts`). A fronteira do dia testa-se em F4b ($4,60 + $0,400001 → `dia`) e F4c ($4,60 + $0,40 = $5,00 → permitido). Corrigir o texto de F4 na etapa B, quando o ficheiro de casos partilhado (10.B critério 7) for criado.
+2. **Reconciliação:** `origem_custo = 'tokens_reportados'` se o custo confirmado for > 0; `'sem_custo'` se for 0.
+3. **Esquema `privado`:** `authenticated` sem USAGE nesta etapa (mais restritivo do que a matriz 6.2); o USAGE só entra com `decidir_entregavel` (etapa E).
+4. **Mensagens:** o SQL formata os valores como `formatarUsd` (`custos.ts`) para manter a paridade. Defeito herdado nos dois lados: uma reserva de $0,500001 aparece como "$0,50, acima do limite de $0,50". Corrigir em SQL e TypeScript na etapa B.
+5. **Triggers (parte de V6):** o trigger de imutabilidade dispara nas escritas de `authenticated`, que não tem USAGE em `privado` nem EXECUTE na função de trigger (critério 7).
+
 ### B. Adaptação dos serviços
 
 | Item | Conteúdo |
@@ -570,7 +601,7 @@ Pré-requisitos comuns:
 | 11.2 | **Login real** (Auth → JWT → PostgREST) não testado; o contentor de trabalho bloqueia o endereço do projeto de testes | C (concorrência e teste real) | NÃO VERIFICADO |
 | 11.3 | **G1 aplicada só em testes**; falta produção | **Qualquer etapa em produção** (pré-requisito comum, secção 10) | Aberta |
 | 11.4 | ~~Commits só locais~~: G1 (`c5d6a18`), contrato (`8a13fec`) e correção G.7-A.3 já estão em `origin/mvp-1` (HEAD `c154725`). Resta: o cabeçalho do ficheiro G1 diz "PENDENTE DE APROVAÇÃO (não aplicada)", mas a G1 está aplicada em testes (falta produção, 11.3). Corrigir o cabeçalho exige uma etapa própria, porque o ficheiro deve ficar igual ao aplicado | Rastreabilidade | Parcialmente fechada |
-| 11.5 | **Versões das migrações divergentes**: testes `20261213191415…` contra ficheiros `20261212120000…` | **Qualquer etapa em produção** (pré-requisito comum, secção 10) | Aberta |
+| 11.5 | **Versões das migrações divergentes**: testes `20261213191415…` contra ficheiros `20261212120000…`. **Acréscimo (18/12/2026):** a migração `20261218120000_integridade_financeira` foi aplicada em testes pelo SQL Editor e **não está** no histórico de migrações do projeto | **Qualquer etapa em produção** (pré-requisito comum, secção 10) | Aberta |
 | 11.6 | **Coerência produto/oferta** em `entregaveis` não obrigatória | MVP-1B (decisão) | Aberta |
 | 11.7 | **Limite mensal na consola da Anthropic**: o `CLAUDE.md` dizia $30, mas o limite da organização é **US$ 200.000** (máximo do nível). A organização é partilhada com outras apps (US$ 132,85 gastos em dezembro, quase tudo Haiku 4.5 e Sonnet 4.6 de outras chaves; a chave do VendaFlow gastou ≈ $0,0006 em 30 dias). Travão real hoje: **saldo pré-pago com recarga automática desativada**. Limite próprio do VendaFlow: workspace dedicado com limite e chave próprios, antes do teste real do MVP-1B (D-1A-12, contrato MVP-1A 9.3) | Travão final | **Fechada como não cumprida** (18/12/2026); solução no backlog |
 | 11.8 | **Registo público de contas**: desativado em produção (verificado); em testes estava ativo e foi desativado com autorização do PO (verificado após recarregar a página) | D-G6-3 | **Fechada** (18/12/2026) |
@@ -580,6 +611,7 @@ Pré-requisitos comuns:
 | 11.14 | **"Automatically expose new tables" ligado em produção** (desligado em testes): tabelas novas recebem automaticamente as permissões padrão para `anon` e `authenticated`, contra o princípio de permissões explícitas. Desligar só afeta tabelas futuras | **A em produção** (pré-requisito, junto com 11.3) | Aberta |
 | 11.15 | **Regra:** nunca selecionar uma tabela na lista "Exposed tables" da Data API. A seleção substitui as permissões à medida (G1) pelas permissões padrão para `anon`, `authenticated` e `service_role`, sem migração | Permanente | Em vigor |
 | 11.12 | `service_role` sem CRUD nas tabelas | — | Passa a ser **intencional** (6.5) |
+| 11.16 | **Security Advisor de testes: 1 aviso de Auth** ("Leaked Password Protection Disabled"), fora do âmbito da base de dados. Aceite pelo PO como exceção do critério 8 da etapa A (18/12/2026). HIPÓTESE: a proteção só existe nos planos pagos, por isso não se liga no projeto de testes (Free). Em produção (Pro): verificar e ligar antes da etapa A em produção | **A em produção** (pré-requisito, junto com 11.3, 11.5 e 11.14) | Aberta |
 
 ### 11.13 Verificações técnicas ainda não demonstradas
 
@@ -589,11 +621,11 @@ Nenhuma destas verificações está feita. Cada uma tem uma etapa e um critério
 |---|---|---|---|---|
 | V1 | RPC real por HTTP (Data API → entrada `public` → função `privado`) com a chave secreta; recusa com a sessão do utilizador | Script a partir de um ambiente com rede para o projeto de testes (o contentor atual bloqueia o endereço) | C (critério 7) | NÃO VERIFICADO |
 | V2 | `statement_timeout` / `lock_timeout` efetivos no caminho `service_role` | Função de diagnóstico temporária, só em testes | C (critério 8) | HIPÓTESE (5.1) |
-| V3 | `auth.uid()` dentro de `SECURITY DEFINER` devolve o `sub` da sessão; nulo com a chave secreta | SQL com claims simuladas (A, E) e HTTP real (C) | A (11), E (D5) | HIPÓTESE forte |
+| V3 | `auth.uid()` dentro de `SECURITY DEFINER` devolve o `sub` da sessão; nulo com a chave secreta | SQL com claims simuladas (A, E) e HTTP real (C) | A (11), E (D5) | Caminho `service_role` **PASS simulado em SQL** (A.3, 18/12/2026); falta HTTP real (C) e o caminho com sessão (E) |
 | V4 | Chave secreta **exclusiva de testes**, só em Preview e Development; a de produção só em Production | Lista de variáveis da Vercel por ambiente (nomes, nunca valores), verificada pelo dono | Antes de B | NÃO VERIFICADO |
-| V5 | Ausência de SQL dinâmico inseguro | Procurar `EXECUTE` em corpos `plpgsql` das migrações novas: 0 | A, E | Por fazer |
+| V5 | Ausência de SQL dinâmico inseguro | Procurar `EXECUTE` em corpos `plpgsql` das migrações novas: 0 | A, E | **PASS na etapa A** (catálogo de testes e ficheiro, 18/12/2026); repetir na E |
 | V6 | Comportamento dos triggers: INVOKER (T1–T4) e trigger sem EXECUTE a disparar | SQL em testes | E | HIPÓTESE forte |
-| V7 | EXECUTE das funções privadas conforme a matriz da 6.2 | `has_function_privilege` (6.3) | A, E, F | Por fazer |
+| V7 | EXECUTE das funções privadas conforme a matriz da 6.2 | `has_function_privilege` (6.3) | A, E, F | **PASS na etapa A** (testes, 18/12/2026); repetir na E e na F |
 | V8 | Separação do Preview (D-G6-4) antes de qualquer push da etapa B | Variáveis da Vercel por ambiente + Preview novo a apontar para `xgslodqvuzpithhmpnwg` | Antes de B | **PASS** (H.11-R, 18/12/2026: `dpl_D3zNXaS8LAgPqfP8Hag5Q8NGry4Y`, `c154725`) |
 | V9 | G1 em produção e histórico de migrações alinhado antes de qualquer alteração em produção | `list_migrations` de produção contra `supabase/migrations/` | Antes de A em produção | Aberta (11.3, 11.5) |
 
@@ -632,4 +664,4 @@ As decisões D-G6-1 a D-G6-4 foram **aprovadas** a 18/12/2026. Os limites ($0,50
 
 ---
 
-ESTADO: APROVADO (18/12/2026). IMPLEMENTAÇÃO: AGUARDA AUTORIZAÇÃO POR ETAPA.
+ESTADO: APROVADO (18/12/2026). IMPLEMENTAÇÃO: ETAPA A CONCLUÍDA EM TESTES (18/12/2026); ETAPAS SEGUINTES AGUARDAM AUTORIZAÇÃO.
