@@ -41,7 +41,7 @@ Quando o utilizador disser **"estou de volta"**, dar o ponto de situação: bloc
 | 5A | Ofertas e textos por modelos (sem IA), link `wa.me`, aviso de políticas Meta | ✅ Concluído |
 | 00A–00C | Auditoria, PRD-V2 (VendaFlow AI) aprovado, documentação alinhada | ✅ Concluído |
 | MVP-0 | Fundação: camada de servidor, segredos, limites de custo, registo de execuções, Brain v1 | ✅ Concluído (12/12/2026) |
-| **MVP-1** | **Textos com IA (antigo 5B): Copywriter de Oferta, Copywriter de Conversa, Revisor, Analista Financeiro** | **→ Em curso:** contratos MVP-1A e de integridade aprovados (18/12/2026); etapa A do contrato de integridade concluída em testes (18/12/2026); etapa B implementada localmente (B.1, ramo `mvp-1`, sem push); MVP-1B por iniciar |
+| **MVP-1** | **Textos com IA (antigo 5B): Copywriter de Oferta, Copywriter de Conversa, Revisor, Analista Financeiro** | **→ Em curso:** contratos MVP-1A e de integridade aprovados (18/12/2026); etapa A do contrato de integridade concluída em testes (18/12/2026); etapa B publicada no Preview do `mvp-1` (B.1 `8a6fdc1`; correção B.2a: gasto global com recurso ao âmbito do utilizador); etapa C em preparação; MVP-1B por iniciar |
 | MVP-2 | Resultados reais (antigo Bloco 6): campanhas, pedidos, receita recebida, CPA e ROAS reais | Pendente |
 | MVP-3 | Orquestração mínima: Arquiteto no Modo B | Pendente |
 | MVP-4 | Meta Ads só em leitura: métricas e alertas (CPA, fadiga) | Pendente |
@@ -192,7 +192,7 @@ Nota: o `npm run build` reescreve o `next-env.d.ts`. Não fazer commit dessa alt
 - `src/proxy.ts`: exige sessão em todas as páginas exceto `/login` e `/api/health`; nas rotas `/api/*` sem sessão responde 401 em JSON
 - `src/lib/ia/`: IA (MVP-0). Funções puras com testes: `custos.ts` (preço por modelo, reserva, custo real com recursos), `limites.ts` ($0,50 / $5 / $30, fuso de Luanda), `erros.ts` (erros da Anthropic → mensagem e ação em português). `financeiro.ts` (chamadas às funções financeiras da base por RPC, com cliente injetado), `idempotencia.ts` (chave por clique). Só servidor (`server-only`): `cliente.ts` (chave e SDK), `execucoes.ts` (só leituras), `estado.ts`, `teste-ligacao.ts` (reservar → iniciar → IA → concluir/falhar; nunca escreve diretamente em `execucoes`)
 - `src/lib/supabase/servidor.ts`: cliente do Supabase no servidor, com a sessão dos cookies
-- `src/lib/supabase/admin.ts`: cliente com a chave secreta (`SUPABASE_SECRET_KEY`, só servidor, só Preview/Development com a chave de testes); único sítio que a lê; usado só para as funções financeiras e para o gasto global
+- `src/lib/supabase/admin.ts`: cliente com a chave secreta (`SUPABASE_SECRET_KEY`, só servidor, só Preview/Development com a chave de testes); único sítio que a lê; usado só para as funções financeiras e para tentar ler o gasto global (o `service_role` não tem SELECT nas tabelas, 6.5; se a leitura for recusada, o painel mostra só as execuções do utilizador)
 - `src/app/api/ia/`: `teste-ligacao` (POST) e `estado` (GET), sempre com sessão
 - `src/app/assistente/` e `src/components/ia/`: página "Assistente de IA" (passos: chave, teste de ligação, limites)
 - `supabase/migrations/`: SQL das tabelas `produtos`, `ofertas` e, no MVP-0, `execucoes`, `entregaveis`, `preferencias` e `marcas`, todas com RLS (`(select auth.uid()) = user_id`); no MVP-1 (etapa A do contrato de integridade, só em testes), esquema `privado` com as funções financeiras (`reservar`, `iniciar`, `concluir`, `falhar`, `reconciliar`, só `service_role`), tabela `execucoes_eventos` e trigger de imutabilidade
@@ -223,3 +223,5 @@ Nota: o `npm run build` reescreve o `next-env.d.ts`. Não fazer commit dessa alt
 | Desligar "Automatically expose new tables" na Data API de produção | Pré-requisito da etapa A em produção (11.14) | Registada |
 | Ligar "Leaked password protection" no Auth de produção (aviso aceite como exceção em testes, plano Free) | Pré-requisito da etapa A em produção (11.16) | Registada |
 | Registar a migração `20261218120000_integridade_financeira` no histórico de migrações (aplicada em testes pelo SQL Editor) | Com o alinhamento do histórico (11.5) | Registada |
+| Função `gastos_globais` (B.2b): gasto estimado e reservado globais calculados em SQL, só `service_role`, para o painel mostrar o global com privilégios mínimos | Etapa C (paridade do painel) ou E | Registada (o PO escolheu a B.2a em 18/12/2026) |
+| Provas por HTTP da etapa C (V1, V2, C1–C5): o PO recusou dar a chave secreta a esta sessão; fazer no PC do PO (opção B) ou marcar NÃO VERIFICADO | Etapa C | A decidir |

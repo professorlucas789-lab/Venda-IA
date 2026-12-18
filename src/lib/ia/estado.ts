@@ -31,12 +31,35 @@ export type EstadoIA = {
   } | null;
 };
 
-export async function lerEstadoIA(supabase: SupabaseClient, agora: Date): Promise<EstadoIA> {
+/**
+ * Gasto global (todas as execuções), ou null se não puder ser lido.
+ * Com os privilégios mínimos do contrato (6.5), o `service_role` NÃO tem SELECT nas tabelas,
+ * por isso esta leitura pode ser recusada pela base. Nesse caso o painel mostra só as execuções
+ * do utilizador (âmbito "utilizador") em vez de falhar a página inteira (correção B.2a).
+ * A decisão dos limites não depende disto: é sempre feita pela base em `reservar_execucao`.
+ */
+async function lerGlobaisOuNulo(admin: SupabaseClient | null, agora: Date, registar: (m: string) => void) {
+  if (!admin) return null;
+  try {
+    return await lerExecucoesGlobaisDoMes(admin, agora);
+  } catch (erro) {
+    registar(`[ia] gasto global indisponível; a mostrar só as execuções do utilizador: ${erro instanceof Error ? erro.message : String(erro)}`);
+    return null;
+  }
+}
+
+export async function lerEstadoIA(
+  supabase: SupabaseClient,
+  agora: Date,
+  deps: { admin?: SupabaseClient | null; registar?: (m: string) => void } = {}
+): Promise<EstadoIA> {
   const registoConfigurado = adminConfigurado();
+  const admin = deps.admin !== undefined ? deps.admin : registoConfigurado ? clienteSupabaseAdmin() : null;
+  const registar = deps.registar ?? ((m: string) => console.error(m));
   const [minhas, ultimo, globais] = await Promise.all([
     lerExecucoesDoMes(supabase, agora),
     ultimaExecucao(supabase, TIPO_TESTE_LIGACAO),
-    registoConfigurado ? lerExecucoesGlobaisDoMes(clienteSupabaseAdmin(), agora) : Promise.resolve(null)
+    lerGlobaisOuNulo(admin, agora, registar)
   ]);
   const minhasParaLimite = minhas.map(paraLimite);
   const gastos = gastosAtuais(globais ?? minhasParaLimite, agora);
