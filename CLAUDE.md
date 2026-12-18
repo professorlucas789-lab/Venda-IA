@@ -41,7 +41,7 @@ Quando o utilizador disser **"estou de volta"**, dar o ponto de situação: bloc
 | 5A | Ofertas e textos por modelos (sem IA), link `wa.me`, aviso de políticas Meta | ✅ Concluído |
 | 00A–00C | Auditoria, PRD-V2 (VendaFlow AI) aprovado, documentação alinhada | ✅ Concluído |
 | MVP-0 | Fundação: camada de servidor, segredos, limites de custo, registo de execuções, Brain v1 | ✅ Concluído (12/12/2026) |
-| **MVP-1** | **Textos com IA (antigo 5B): Copywriter de Oferta, Copywriter de Conversa, Revisor, Analista Financeiro** | **→ Em curso:** contratos MVP-1A e de integridade aprovados (18/12/2026); etapa A do contrato de integridade concluída em testes (18/12/2026); etapa B publicada no Preview do `mvp-1` (B.1 `8a6fdc1`; correção B.2a: gasto global com recurso ao âmbito do utilizador); etapa C em preparação; MVP-1B por iniciar |
+| **MVP-1** | **Textos com IA (antigo 5B): Copywriter de Oferta, Copywriter de Conversa, Revisor, Analista Financeiro** | **→ Em curso:** contratos MVP-1A e de integridade aprovados (18/12/2026); etapa A do contrato de integridade concluída em testes (18/12/2026); etapa B publicada no Preview do `mvp-1` (B.1 `8a6fdc1`; correção B.2a: gasto global com recurso ao âmbito do utilizador); etapa C em curso (C.1 paridade SQL ↔ TS: 29/29 PASS no `vendaflow-testes`, 18/12/2026; C.2 Preview com sessão: PASS); MVP-1B por iniciar |
 | MVP-2 | Resultados reais (antigo Bloco 6): campanhas, pedidos, receita recebida, CPA e ROAS reais | Pendente |
 | MVP-3 | Orquestração mínima: Arquiteto no Modo B | Pendente |
 | MVP-4 | Meta Ads só em leitura: métricas e alertas (CPA, fadiga) | Pendente |
@@ -196,7 +196,7 @@ Nota: o `npm run build` reescreve o `next-env.d.ts`. Não fazer commit dessa alt
 - `src/app/api/ia/`: `teste-ligacao` (POST) e `estado` (GET), sempre com sessão
 - `src/app/assistente/` e `src/components/ia/`: página "Assistente de IA" (passos: chave, teste de ligação, limites)
 - `supabase/migrations/`: SQL das tabelas `produtos`, `ofertas` e, no MVP-0, `execucoes`, `entregaveis`, `preferencias` e `marcas`, todas com RLS (`(select auth.uid()) = user_id`); no MVP-1 (etapa A do contrato de integridade, só em testes), esquema `privado` com as funções financeiras (`reservar`, `iniciar`, `concluir`, `falhar`, `reconciliar`, só `service_role`), tabela `execucoes_eventos` e trigger de imutabilidade
-- `supabase/verificacao/`: scripts de verificação e de reversão de cada etapa, para correr no SQL Editor do projeto de testes; `casos-fronteira.json` é o ficheiro único de casos F1–F11, partilhado entre os testes de `limites.ts` e o SQL (paridade 5.4)
+- `supabase/verificacao/`: scripts de verificação e de reversão de cada etapa, para correr no SQL Editor do projeto de testes; `casos-fronteira.json` é o ficheiro único de casos F1–F11, partilhado entre os testes de `limites.ts` e o SQL (paridade 5.4); `C_paridade_verificacao.sql` é gerado a partir dele por `scripts/gerar-paridade-sql.mjs` (não editar à mão; `paridade-sql.test.ts` falha se divergirem)
 - `src/lib/oferta.ts`, `validacao-oferta.ts`, `copy.ts`, `politicas-meta.ts`, `whatsapp.ts`: lógica das ofertas (Bloco 5A), toda com testes
 - `src/components/`: painel, lista, ficha e formulário de produto; `ofertas/` com a secção, o formulário e a ficha da oferta
 - `e2e/`: testes de browser (`vendaflow.spec.ts`, `ofertas.spec.ts`, `assistente.spec.ts`, ajudas em `ajuda.ts`)
