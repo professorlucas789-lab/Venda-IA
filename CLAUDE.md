@@ -115,7 +115,8 @@ Verificação: 0 alertas de segurança; RLS testado na base (dono, segundo utili
 - Endereço: https://vendaflow-ten.vercel.app (funções em `dub1`, junto ao Supabase em eu-west-1).
 - Variáveis na Vercel: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` e, a partir do MVP-0, `ANTHROPIC_API_KEY` (só servidor, marcada como Sensitive, colocada pelo utilizador).
 - Verificação: `E2E_BASE_URL=https://vendaflow-ten.vercel.app npm run test:e2e` (8/8 a 12/12/2026; 10/10 com as ofertas do Bloco 5A; 12/12 com o MVP-0, com utilizadores de teste).
-- A `ANTHROPIC_API_KEY` está só em **Production**. Para testar a IA em versões de pré-visualização (ramos), o utilizador tem de a ativar também em Preview.
+- A `ANTHROPIC_API_KEY` está só em **Production**. Não copiar a chave de produção para Preview: testes reais de IA em Preview exigem uma chave de testes própria, com limite próprio (contrato MVP-1A, secção 9.3).
+- Bases Supabase por ambiente: **Production** → produção (`dfoxwpntwqrhnlppjzjp`); **Preview e Development** → testes (`vendaflow-testes`, `xgslodqvuzpithhmpnwg`). Os 11 Previews anteriores à separação (13/12/2026, 21:00 UTC) apontam para a produção e não devem ser usados para testes.
 
 ## Fora do âmbito (até aprovação explícita)
 
