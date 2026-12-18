@@ -128,3 +128,13 @@ export function custoDaResposta(
   }
   return { custoUsd: arredondarUsd(custo), tokensEntrada: entrada, tokensSaida: saida };
 }
+
+/**
+ * Teto de coerência do custo (igual a `privado.teto_custo`): tokens × preço conservador.
+ * A base recusa um custo acima deste valor (contrato de integridade, 3.4).
+ */
+export function tetoCustoUsd(tokensEntrada: number, tokensSaida: number): number {
+  validarTokens("tokensEntrada", tokensEntrada);
+  validarTokens("tokensSaida", tokensSaida);
+  return Math.ceil(tokensEntrada * PRECO_CONSERVADOR.entrada + tokensSaida * PRECO_CONSERVADOR.saida) / 1_000_000;
+}

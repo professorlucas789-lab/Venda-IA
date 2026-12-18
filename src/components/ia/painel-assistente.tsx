@@ -4,9 +4,11 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { formatarUsd } from "@/lib/ia/custos";
 import type { EstadoIA } from "@/lib/ia/estado";
+import { novaChaveIdempotencia } from "@/lib/ia/idempotencia";
+import { PainelLimites } from "@/components/ia/painel-limites";
 
 type Resposta =
-  | { ok: true; modelo: string; custoUsd: number; resposta: string }
+  | { ok: true; modelo: string; custoUsd: number; resposta: string; repetido?: boolean; aviso?: string }
   | { ok: false; erro: { codigo: string; mensagem: string; acao?: string } };
 
 function Passo({ feito, titulo, children }: { feito: boolean; titulo: string; children?: React.ReactNode }) {
@@ -32,23 +34,6 @@ function Passo({ feito, titulo, children }: { feito: boolean; titulo: string; ch
   );
 }
 
-function Barra({ rotulo, usado, limite }: { rotulo: string; usado: number; limite: number }) {
-  const percentagem = Math.min(100, limite > 0 ? (usado / limite) * 100 : 0);
-  return (
-    <div>
-      <div className="flex justify-between gap-2 text-sm">
-        <span className="text-muted">{rotulo}</span>
-        <span>
-          {formatarUsd(usado)} de {formatarUsd(limite)}
-        </span>
-      </div>
-      <div className="mt-1 h-2 overflow-hidden rounded-full bg-panel-strong">
-        <div className={`h-full ${percentagem >= 90 ? "bg-amber-400" : "bg-accent"}`} style={{ width: `${percentagem}%` }} />
-      </div>
-    </div>
-  );
-}
-
 export function PainelAssistente({ estado }: { estado: EstadoIA }) {
   const router = useRouter();
   const [aTestar, setATestar] = useState(false);
@@ -60,8 +45,15 @@ export function PainelAssistente({ estado }: { estado: EstadoIA }) {
   async function testar() {
     setATestar(true);
     setResultado(null);
+    // Uma chave nova por clique (contrato de integridade, 3.9): um duplo clique ou uma repetição
+    // do mesmo pedido não cria uma segunda execução nem um segundo gasto.
+    const chaveIdempotencia = novaChaveIdempotencia();
     try {
-      const r = await fetch("/api/ia/teste-ligacao", { method: "POST" });
+      const r = await fetch("/api/ia/teste-ligacao", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ chave_idempotencia: chaveIdempotencia })
+      });
       const corpo = (await r.json().catch(() => null)) as Resposta | null;
       setResultado(
         corpo ?? { ok: false, erro: { codigo: "resposta_invalida", mensagem: "O servidor respondeu de forma inesperada.", acao: "Tente de novo." } }
@@ -114,19 +106,24 @@ export function PainelAssistente({ estado }: { estado: EstadoIA }) {
         <p className="mt-1 text-sm text-muted">
           {ultimo
             ? ligacaoOk
-              ? `Último teste correu bem (${ultimo.modelo ?? "modelo desconhecido"}, ${formatarUsd(ultimo.custoUsd)}).`
+              ? `Último teste correu bem (${ultimo.modelo ?? "modelo desconhecido"}, custo estimado ${formatarUsd(ultimo.custoUsd)}).`
               : `O último teste não correu bem: ${ultimo.problema ?? "motivo desconhecido."}`
             : "Ainda não testou. O teste custa menos de 1 cêntimo de dólar."}
         </p>
         <button
           type="button"
           onClick={testar}
-          disabled={aTestar || !estado.chaveConfigurada}
+          disabled={aTestar || !estado.chaveConfigurada || !estado.registoConfigurado}
           className="mt-3 w-full rounded-full bg-accent px-5 py-3 text-sm font-semibold text-background hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
         >
           {aTestar ? "A testar…" : "Testar ligação"}
         </button>
         {!estado.chaveConfigurada && <p className="mt-2 text-xs text-muted">Disponível depois do passo 1.</p>}
+        {estado.chaveConfigurada && !estado.registoConfigurado && (
+          <p className="mt-2 text-xs text-muted" data-testid="registo-indisponivel">
+            O registo de custos ainda não está configurado neste ambiente, por isso o teste está desligado. Nada é gasto.
+          </p>
+        )}
         {resultado && (
           <div
             role={resultado.ok ? "status" : "alert"}
@@ -136,9 +133,12 @@ export function PainelAssistente({ estado }: { estado: EstadoIA }) {
             }`}
           >
             {resultado.ok ? (
-              <p>
-                ✓ Ligação a funcionar. Resposta: “{resultado.resposta}”. Custo: {formatarUsd(resultado.custoUsd)}.
-              </p>
+              <>
+                <p>
+                  ✓ Ligação a funcionar. Resposta: “{resultado.resposta}”. Custo estimado: {formatarUsd(resultado.custoUsd)}.
+                </p>
+                {resultado.aviso && <p className="mt-1 text-amber-300">{resultado.aviso}</p>}
+              </>
             ) : (
               <>
                 <p className="font-semibold">{resultado.erro.mensagem}</p>
@@ -150,14 +150,7 @@ export function PainelAssistente({ estado }: { estado: EstadoIA }) {
       </Passo>
 
       <Passo feito titulo="3. Limites de gasto ativos">
-        <div className="mt-3 grid gap-3">
-          <Barra rotulo="Hoje" usado={estado.gastoDiaUsd} limite={estado.limites.porDia} />
-          <Barra rotulo="Este mês" usado={estado.gastoMesUsd} limite={estado.limites.porMes} />
-          <p className="text-xs text-muted">
-            Cada pedido à IA pode custar no máximo {formatarUsd(estado.limites.porExecucao)}. Ao chegar a um limite, o VendaFlow
-            para sozinho e avisa; nada é gasto a mais.
-          </p>
-        </div>
+        <PainelLimites gastos={estado.gastos} limites={estado.limites} ambito={estado.ambito} meuGastoMesUsd={estado.meuGastoMesUsd} />
       </Passo>
     </ol>
   );

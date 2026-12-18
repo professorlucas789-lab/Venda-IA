@@ -18,6 +18,10 @@ export type CodigoErroIA =
   | "tempo_esgotado"
   | "recusado"
   | "resposta_cortada"
+  | "registo_indisponivel"
+  | "a_processar"
+  | "reserva_expirada"
+  | "por_confirmar"
   | "desconhecido";
 
 export type ErroIA = {
@@ -94,6 +98,26 @@ const ERROS: Record<CodigoErroIA, Omit<ErroIA, "codigo">> = {
   resposta_cortada: {
     mensagem: "A resposta da IA ficou incompleta.",
     acao: "Tente de novo com um pedido mais curto.",
+    tentarDeNovo: true
+  },
+  registo_indisponivel: {
+    mensagem: "O registo de custos da IA não está configurado neste ambiente. Nada foi gasto.",
+    acao: "É preciso configurar a chave secreta do Supabase (SUPABASE_SECRET_KEY) na Vercel. Fale com o responsável técnico.",
+    tentarDeNovo: false
+  },
+  a_processar: {
+    mensagem: "Este pedido já está a ser processado.",
+    acao: "Aguarde uns segundos e recarregue a página.",
+    tentarDeNovo: true
+  },
+  reserva_expirada: {
+    mensagem: "O pedido demorou demasiado a arrancar e foi cancelado. Nada foi gasto.",
+    acao: "Tente de novo.",
+    tentarDeNovo: true
+  },
+  por_confirmar: {
+    mensagem: "O resultado deste pedido ficou por confirmar. Até ser confirmado, conta como o valor reservado.",
+    acao: "Pode testar de novo. O custo real será confirmado na reconciliação mensal.",
     tentarDeNovo: true
   },
   desconhecido: {
@@ -175,9 +199,55 @@ export function detalheTecnico(erro: unknown): string {
 export function mensagemDoRegisto(estado: string, erroGravado: string | null): string | null {
   if (estado === "bloqueada_por_limite") return erroGravado ?? erroIA("limite_do_vendaflow").mensagem;
   if (estado === "pendente" || estado === "em_curso") return "O último teste ficou a meio. Pode testar de novo.";
+  if (estado === "por_reconciliar") return `${ERROS.por_confirmar.mensagem} ${ERROS.por_confirmar.acao}`;
   if (estado !== "falhou") return null;
+  const e = erroDoRegisto(erroGravado);
+  return `${e.mensagem} ${e.acao}`;
+}
+
+/** Erro guardado em `execucoes.erro` ("codigo: detalhe") → erro para o utilizador. Código desconhecido → "desconhecido". */
+export function erroDoRegisto(erroGravado: string | null): ErroIA {
   const codigo = (erroGravado ?? "").split(":")[0].trim();
   const conhecido = (Object.keys(ERROS) as CodigoErroIA[]).find((c) => c === codigo) ?? "desconhecido";
-  const e = erroIA(conhecido);
-  return `${e.mensagem} ${e.acao}`;
+  return erroIA(conhecido);
+}
+
+/** Códigos de rede que garantem que o pedido nunca chegou à Anthropic (antes do envio). */
+const REDE_ANTES_DO_ENVIO = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "CERT_HAS_EXPIRED", "UNABLE_TO_VERIFY_LEAF_SIGNATURE"]);
+
+function codigoDeRede(erro: unknown): string | null {
+  let atual: unknown = erro;
+  for (let i = 0; i < 5 && atual && typeof atual === "object"; i += 1) {
+    const codigo = (atual as { code?: unknown }).code;
+    if (typeof codigo === "string") return codigo;
+    atual = (atual as { cause?: unknown }).cause;
+  }
+  return null;
+}
+
+/**
+ * A IA pode ter consumido tokens antes deste erro? (contrato de integridade, 3.3 e 3.8)
+ * - `nao`: o pedido foi recusado antes de processar (chave em falta ou inválida, sem crédito,
+ *   sem permissão, pedido inválido, demasiados pedidos, sobrecarga) ou nem saiu do servidor
+ *   (endereço não resolvido, ligação recusada);
+ * - `desconhecido`: tempo esgotado, rede cortada a meio, erro interno da Anthropic ou erro
+ *   inesperado. Na dúvida, assume-se consumo (custo assumido = reserva), nunca zero.
+ * A hipótese de que pedidos recusados com erro não são faturados está NÃO VERIFICADA (3.6);
+ * entra na reconciliação mensal.
+ */
+export function consumoDoErro(erro: unknown): "nao" | "desconhecido" {
+  if (erro instanceof ChaveIAEmFaltaError || erro instanceof Anthropic.CredentialsError) return "nao";
+  if (erro instanceof Anthropic.APIConnectionTimeoutError) return "desconhecido";
+  if (erro instanceof Anthropic.APIConnectionError) {
+    const codigo = codigoDeRede(erro.cause ?? erro);
+    return codigo && REDE_ANTES_DO_ENVIO.has(codigo) ? "nao" : "desconhecido";
+  }
+  if (erro instanceof Anthropic.APIError) {
+    const status = erro.status;
+    if (status === 400 || status === 401 || status === 402 || status === 403 || status === 404 || status === 413 || status === 422 || status === 429 || status === 529) {
+      return "nao";
+    }
+    return "desconhecido";
+  }
+  return "desconhecido";
 }

@@ -1,0 +1,159 @@
+{
+  "versao": 1,
+  "descricao": "Casos de fronteira F1–F11 do contrato de integridade (secções 5.3 e 5.4). Ficheiro ÚNICO, usado pelos testes de src/lib/ia/limites.ts e pelo script SQL da etapa C. Os instantes são relativos a uma âncora: 'agora', 'inicio_dia' (00:00 de hoje em Luanda) ou 'inicio_mes' (dia 1, 00:00 em Luanda), mais deslocamento_s segundos. O TypeScript usa agora_ts como 'agora'; o SQL usa now(). Em SQL, F3–F10 só são fiáveis com o gasto real do dia e do mês descontado e fora do primeiro dia do mês (ver A_integridade_financeira_verificacao.sql).",
+  "agora_ts": "2026-12-15T11:00:00Z",
+  "limites": { "por_execucao": 0.5, "por_dia": 5, "por_mes": 30 },
+  "casos": [
+    {
+      "id": "F1",
+      "descricao": "Reserva de $0,500000 → permitido",
+      "historico": [],
+      "reserva": 0.5,
+      "esperado": { "permitido": true, "motivo": null }
+    },
+    {
+      "id": "F2",
+      "descricao": "Reserva de $0,500001 → bloqueado (execução)",
+      "historico": [],
+      "reserva": 0.500001,
+      "esperado": { "permitido": false, "motivo": "execucao" }
+    },
+    {
+      "id": "F3",
+      "descricao": "Gasto do dia $4,50 + reserva $0,50 = $5,00 → permitido",
+      "historico": [{ "estado": "concluida", "custo_estimado": 4.5, "custo_previsto": 0, "ancora": "agora", "deslocamento_s": -60 }],
+      "reserva": 0.5,
+      "esperado": { "permitido": true, "motivo": null }
+    },
+    {
+      "id": "F4",
+      "descricao": "Gasto do dia $4,50 + reserva $0,500001 → bloqueado pelo limite POR EXECUÇÃO, que é verificado primeiro (ordem execução → mês → dia). Texto corrigido na etapa B; a fronteira do dia está em F4b e F4c",
+      "historico": [{ "estado": "concluida", "custo_estimado": 4.5, "custo_previsto": 0, "ancora": "agora", "deslocamento_s": -60 }],
+      "reserva": 0.500001,
+      "esperado": { "permitido": false, "motivo": "execucao" }
+    },
+    {
+      "id": "F4b",
+      "descricao": "Gasto do dia $4,60 + reserva $0,400001 = $5,000001 → bloqueado (dia)",
+      "historico": [{ "estado": "concluida", "custo_estimado": 4.6, "custo_previsto": 0, "ancora": "agora", "deslocamento_s": -60 }],
+      "reserva": 0.400001,
+      "esperado": { "permitido": false, "motivo": "dia" }
+    },
+    {
+      "id": "F4c",
+      "descricao": "Gasto do dia $4,60 + reserva $0,40 = $5,00 → permitido",
+      "historico": [{ "estado": "concluida", "custo_estimado": 4.6, "custo_previsto": 0, "ancora": "agora", "deslocamento_s": -60 }],
+      "reserva": 0.4,
+      "esperado": { "permitido": true, "motivo": null }
+    },
+    {
+      "id": "F5",
+      "descricao": "Gasto do mês $29,90 (fora de hoje) + reserva $0,10 = $30,00 → permitido",
+      "historico": [{ "estado": "concluida", "custo_estimado": 29.9, "custo_previsto": 0, "ancora": "inicio_mes", "deslocamento_s": 3600 }],
+      "reserva": 0.1,
+      "esperado": { "permitido": true, "motivo": null }
+    },
+    {
+      "id": "F6",
+      "descricao": "Gasto do mês $29,90 (fora de hoje) + reserva $0,100001 → bloqueado (mês)",
+      "historico": [{ "estado": "concluida", "custo_estimado": 29.9, "custo_previsto": 0, "ancora": "inicio_mes", "deslocamento_s": 3600 }],
+      "reserva": 0.100001,
+      "esperado": { "permitido": false, "motivo": "mes" }
+    },
+    {
+      "id": "F7a",
+      "descricao": "$4,90 às 23:59:59 de ontem (Luanda) + reserva $0,50 → permitido (dias diferentes)",
+      "historico": [{ "estado": "concluida", "custo_estimado": 4.9, "custo_previsto": 0, "ancora": "inicio_dia", "deslocamento_s": -1 }],
+      "reserva": 0.5,
+      "esperado": { "permitido": true, "motivo": null }
+    },
+    {
+      "id": "F7b",
+      "descricao": "$4,90 às 00:00:00 de hoje (Luanda) + reserva $0,50 → bloqueado (dia)",
+      "historico": [{ "estado": "concluida", "custo_estimado": 4.9, "custo_previsto": 0, "ancora": "inicio_dia", "deslocamento_s": 0 }],
+      "reserva": 0.5,
+      "esperado": { "permitido": false, "motivo": "dia" }
+    },
+    {
+      "id": "F8a",
+      "descricao": "$29,90 às 00:30 de Luanda do dia 1 (23:30 UTC do último dia do mês anterior) + reserva $0,50 → bloqueado (mês novo)",
+      "historico": [{ "estado": "concluida", "custo_estimado": 29.9, "custo_previsto": 0, "ancora": "inicio_mes", "deslocamento_s": 1800 }],
+      "reserva": 0.5,
+      "esperado": { "permitido": false, "motivo": "mes" }
+    },
+    {
+      "id": "F8b",
+      "descricao": "$29,90 às 23:30 de Luanda do último dia do mês anterior + reserva $0,50 → permitido",
+      "historico": [{ "estado": "concluida", "custo_estimado": 29.9, "custo_previsto": 0, "ancora": "inicio_mes", "deslocamento_s": -1800 }],
+      "reserva": 0.5,
+      "esperado": { "permitido": true, "motivo": null }
+    },
+    {
+      "id": "F9a",
+      "descricao": "Dia $4,10 + pendente de $0,50 com 9:59 min (conta a reserva) + nova $0,50 = $5,10 → bloqueado (dia)",
+      "historico": [
+        { "estado": "concluida", "custo_estimado": 4.1, "custo_previsto": 0, "ancora": "agora", "deslocamento_s": -60 },
+        { "estado": "pendente", "custo_estimado": 0, "custo_previsto": 0.5, "ancora": "agora", "deslocamento_s": -599 }
+      ],
+      "reserva": 0.5,
+      "esperado": { "permitido": false, "motivo": "dia" },
+      "sql_estado_depois": "pendente"
+    },
+    {
+      "id": "F9b",
+      "descricao": "Dia $4,10 + pendente de $0,50 com 10:01 min (conta 0) + nova $0,50 = $4,60 → permitido",
+      "historico": [
+        { "estado": "concluida", "custo_estimado": 4.1, "custo_previsto": 0, "ancora": "agora", "deslocamento_s": -60 },
+        { "estado": "pendente", "custo_estimado": 0, "custo_previsto": 0.5, "ancora": "agora", "deslocamento_s": -601 }
+      ],
+      "reserva": 0.5,
+      "esperado": { "permitido": true, "motivo": null },
+      "sql_estado_depois": "falhou"
+    },
+    {
+      "id": "F9c",
+      "descricao": "Dia $4,10 + em_curso de $0,50 com 9:59 min (conta a reserva) + nova $0,50 → bloqueado (dia)",
+      "historico": [
+        { "estado": "concluida", "custo_estimado": 4.1, "custo_previsto": 0, "ancora": "agora", "deslocamento_s": -60 },
+        { "estado": "em_curso", "custo_estimado": 0, "custo_previsto": 0.5, "ancora": "agora", "deslocamento_s": -599 }
+      ],
+      "reserva": 0.5,
+      "esperado": { "permitido": false, "motivo": "dia" },
+      "sql_estado_depois": "em_curso"
+    },
+    {
+      "id": "F9d",
+      "descricao": "Dia $4,10 + em_curso de $0,50 com 10:01 min (conta a reserva inteira, custo assumido) + nova $0,50 → bloqueado (dia)",
+      "historico": [
+        { "estado": "concluida", "custo_estimado": 4.1, "custo_previsto": 0, "ancora": "agora", "deslocamento_s": -60 },
+        { "estado": "em_curso", "custo_estimado": 0, "custo_previsto": 0.5, "ancora": "agora", "deslocamento_s": -601 }
+      ],
+      "reserva": 0.5,
+      "esperado": { "permitido": false, "motivo": "dia" },
+      "sql_estado_depois": "por_reconciliar"
+    },
+    {
+      "id": "F10",
+      "descricao": "Dia $4,10 + por_reconciliar de $0,50 (há 1 hora; conta a reserva inteira) + nova $0,50 → bloqueado (dia)",
+      "historico": [
+        { "estado": "concluida", "custo_estimado": 4.1, "custo_previsto": 0, "ancora": "agora", "deslocamento_s": -60 },
+        { "estado": "por_reconciliar", "custo_estimado": 0, "custo_previsto": 0.5, "ancora": "agora", "deslocamento_s": -3600 }
+      ],
+      "reserva": 0.5,
+      "esperado": { "permitido": false, "motivo": "dia" },
+      "sql_estado_depois": "por_reconciliar"
+    }
+  ],
+  "invalidos": [
+    { "id": "F11-1", "descricao": "Reserva negativa", "operacao": "reservar", "reserva": -0.01 },
+    { "id": "F11-2", "descricao": "Reserva NaN", "operacao": "reservar", "reserva": "NaN" },
+    { "id": "F11-3", "descricao": "Reserva nula", "operacao": "reservar", "reserva": null },
+    { "id": "F11-4", "descricao": "Reserva acima de 1000", "operacao": "reservar", "reserva": 1000.01 },
+    { "id": "F11-5", "descricao": "Tokens não inteiros ao concluir", "operacao": "concluir", "tokens_entrada": 1.5, "tokens_saida": 1, "custo": 0 },
+    { "id": "F11-6", "descricao": "Tokens negativos ao concluir", "operacao": "concluir", "tokens_entrada": -1, "tokens_saida": 1, "custo": 0 },
+    { "id": "F11-7", "descricao": "Custo negativo ao concluir", "operacao": "concluir", "tokens_entrada": 1, "tokens_saida": 1, "custo": -0.000001 },
+    { "id": "F11-8", "descricao": "Custo NaN ao falhar com consumo", "operacao": "falhar_com_consumo", "tokens_entrada": 1, "tokens_saida": 1, "custo": "NaN" },
+    { "id": "F11-9", "descricao": "Custo acima do teto dos tokens (1000 + 1000 tokens: teto $0,06)", "operacao": "concluir", "tokens_entrada": 1000, "tokens_saida": 1000, "custo": 0.060001 },
+    { "id": "F11-10", "descricao": "Utilizador inexistente (só verificável em SQL)", "operacao": "reservar_utilizador_inexistente", "reserva": 0.01, "so_sql": true }
+  ]
+}

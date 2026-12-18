@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
-import { ChaveIAEmFaltaError, classificarErroIA, detalheTecnico, mensagemDoRegisto } from "@/lib/ia/erros";
+import { ChaveIAEmFaltaError, classificarErroIA, consumoDoErro, detalheTecnico, erroDoRegisto, mensagemDoRegisto } from "@/lib/ia/erros";
 
 function erroApi(status: number, tipo: string, mensagem: string, codigo?: string) {
   const corpo = { type: "error", error: { type: tipo, message: mensagem, ...(codigo ? { details: { error_code: codigo } } : {}) } };
@@ -77,5 +77,56 @@ describe("mensagemDoRegisto", () => {
   it("concluída não tem problema; a meio pede para testar de novo", () => {
     expect(mensagemDoRegisto("concluida", null)).toBeNull();
     expect(mensagemDoRegisto("em_curso", null)).toContain("testar de novo");
+  });
+});
+
+describe("consumoDoErro: a IA pode ter consumido tokens? (contrato de integridade, 3.8)", () => {
+  it.each([
+    [401, "authentication_error", "invalid x-api-key"],
+    [402, "billing_error", "payment required"],
+    [400, "invalid_request_error", "Your credit balance is too low to access the Anthropic API."],
+    [403, "permission_error", "no access"],
+    [429, "rate_limit_error", "too many requests"],
+    [529, "overloaded_error", "Overloaded"]
+  ])("HTTP %s → nao", (status, tipo, mensagem) => {
+    expect(consumoDoErro(erroApi(status, tipo, mensagem))).toBe("nao");
+  });
+  it.each([
+    [500, "api_error", "internal"],
+    [504, "timeout_error", "gateway timeout"]
+  ])("HTTP %s → desconhecido", (status, tipo, mensagem) => {
+    expect(consumoDoErro(erroApi(status, tipo, mensagem))).toBe("desconhecido");
+  });
+  it("chave em falta → nao", () => {
+    expect(consumoDoErro(new ChaveIAEmFaltaError())).toBe("nao");
+  });
+  it("sem rede antes do envio (endereço não resolvido, ligação recusada) → nao", () => {
+    const dns = Object.assign(new Error("getaddrinfo ENOTFOUND api.anthropic.com"), { code: "ENOTFOUND" });
+    expect(consumoDoErro(new Anthropic.APIConnectionError({ message: "fetch failed", cause: new TypeError("fetch failed", { cause: dns }) }))).toBe("nao");
+    const recusada = Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" });
+    expect(consumoDoErro(new Anthropic.APIConnectionError({ message: "fetch failed", cause: recusada }))).toBe("nao");
+  });
+  it("rede cortada a meio → desconhecido", () => {
+    const cortada = Object.assign(new Error("socket hang up"), { code: "ECONNRESET" });
+    expect(consumoDoErro(new Anthropic.APIConnectionError({ message: "fetch failed", cause: cortada }))).toBe("desconhecido");
+    expect(consumoDoErro(new Anthropic.APIConnectionError({ message: "fetch failed" }))).toBe("desconhecido");
+  });
+  it("tempo esgotado → desconhecido", () => {
+    expect(consumoDoErro(new Anthropic.APIConnectionTimeoutError())).toBe("desconhecido");
+  });
+  it("erro inesperado → desconhecido (na dúvida, assume consumo)", () => {
+    expect(consumoDoErro(new Error("x"))).toBe("desconhecido");
+    expect(consumoDoErro(undefined)).toBe("desconhecido");
+  });
+});
+
+describe("mensagens dos estados novos", () => {
+  it("por_reconciliar explica que conta a reserva", () => {
+    expect(mensagemDoRegisto("por_reconciliar", null)).toMatch(/por confirmar/);
+  });
+  it("erroDoRegisto com código desconhecido → desconhecido", () => {
+    expect(erroDoRegisto("xpto: detalhe").codigo).toBe("desconhecido");
+    expect(erroDoRegisto("chave_invalida: 401").codigo).toBe("chave_invalida");
+    expect(erroDoRegisto(null).codigo).toBe("desconhecido");
   });
 });

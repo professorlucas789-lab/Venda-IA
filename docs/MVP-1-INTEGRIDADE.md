@@ -260,7 +260,7 @@ Os testes de concorrência exigem ligações paralelas reais à base de testes (
 | F1 | Reserva de $0,500000 | Permitido |
 | F2 | Reserva de $0,500001 | Bloqueado (`motivo = execucao`) |
 | F3 | Gasto do dia $4,50 + reserva $0,50 | Permitido (= $5,00) |
-| F4 | Gasto do dia $4,50 + reserva $0,500001 | Bloqueado (`dia`) |
+| F4 | Gasto do dia $4,50 + reserva $0,500001 | Bloqueado pelo limite **por execução** (`motivo = execucao`), verificado primeiro (ordem execução → mês → dia). Texto corrigido na etapa B; a fronteira do dia está em F4b ($4,60 + $0,400001 → `dia`) e F4c ($4,60 + $0,40 = $5,00 → permitido) |
 | F5 | Gasto do mês $29,90 + reserva $0,10 | Permitido (= $30,00) |
 | F6 | Gasto do mês $29,90 + reserva $0,100001 | Bloqueado (`mes`) |
 | F7 | Execução às 23:59:59 de Luanda e outra às 00:00:00 | Contam em dias diferentes |
@@ -272,6 +272,8 @@ Os testes de concorrência exigem ligações paralelas reais à base de testes (
 ### 5.4 Paridade SQL ↔ TypeScript
 
 Os casos F1–F10 correm contra `avaliarLimites` (`limites.ts`) e contra `reservar_execucao`; os resultados têm de coincidir. Qualquer mudança de limites altera os dois sítios no mesmo commit.
+
+Ficheiro único de casos (etapa B): [`supabase/verificacao/casos-fronteira.json`](../supabase/verificacao/casos-fronteira.json), com os instantes relativos a uma âncora (`agora`, `inicio_dia`, `inicio_mes`). É lido por `src/lib/ia/paridade.test.ts` e será lido pelo script SQL da etapa C. Diferença conhecida até à etapa E: a mensagem de "$0,500001" já está corrigida no TypeScript ("até $0,500001") e ainda não no SQL; a paridade compara `permitido` e `motivo`, não o texto.
 
 ---
 
