@@ -41,7 +41,7 @@ Quando o utilizador disser **"estou de volta"**, dar o ponto de situação: bloc
 | 5A | Ofertas e textos por modelos (sem IA), link `wa.me`, aviso de políticas Meta | ✅ Concluído |
 | 00A–00C | Auditoria, PRD-V2 (VendaFlow AI) aprovado, documentação alinhada | ✅ Concluído |
 | MVP-0 | Fundação: camada de servidor, segredos, limites de custo, registo de execuções, Brain v1 | ✅ Concluído (12/12/2026) |
-| **MVP-1** | **Textos com IA (antigo 5B): Copywriter de Oferta, Copywriter de Conversa, Revisor, Analista Financeiro** | **→ Em curso:** contratos MVP-1A e de integridade aprovados (18/12/2026); etapa A do contrato de integridade concluída em testes (18/12/2026); etapa B publicada no Preview do `mvp-1` (B.1 `8a6fdc1`; correção B.2a: gasto global com recurso ao âmbito do utilizador); etapa C em curso (C.1 paridade SQL ↔ TS: 29/29 PASS no `vendaflow-testes`, 18/12/2026; C.2 Preview com sessão: PASS); MVP-1B por iniciar |
+| **MVP-1** | **Textos com IA (antigo 5B): Copywriter de Oferta, Copywriter de Conversa, Revisor, Analista Financeiro** | **→ Em curso:** contratos MVP-1A e de integridade aprovados (18/12/2026); etapa A do contrato de integridade concluída em testes (18/12/2026); etapa B publicada no Preview do `mvp-1` (B.1 `8a6fdc1`; correção B.2a: gasto global com recurso ao âmbito do utilizador); etapa C em curso (C.1 paridade SQL ↔ TS: 29/29 PASS no `vendaflow-testes`, 18/12/2026; C.2 Preview com sessão: PASS; C.3 chave Anthropic falsa no Preview: `falhou`, custo 0, `consumiu = nao`, PASS, 19/12/2026); MVP-1B por iniciar |
 | MVP-2 | Resultados reais (antigo Bloco 6): campanhas, pedidos, receita recebida, CPA e ROAS reais | Pendente |
 | MVP-3 | Orquestração mínima: Arquiteto no Modo B | Pendente |
 | MVP-4 | Meta Ads só em leitura: métricas e alertas (CPA, fadiga) | Pendente |
@@ -116,6 +116,7 @@ Verificação: 0 alertas de segurança; RLS testado na base (dono, segundo utili
 - Variáveis na Vercel: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` e, a partir do MVP-0, `ANTHROPIC_API_KEY` (só servidor, marcada como Sensitive, colocada pelo utilizador).
 - Verificação: `E2E_BASE_URL=https://vendaflow-ten.vercel.app npm run test:e2e` (8/8 a 12/12/2026; 10/10 com as ofertas do Bloco 5A; 12/12 com o MVP-0, com utilizadores de teste).
 - A `ANTHROPIC_API_KEY` está só em **Production**. Não copiar a chave de produção para Preview: testes reais de IA em Preview exigem uma chave de testes própria, com limite próprio (contrato MVP-1A, secção 9.3).
+- **Depois de mudar variáveis, publicar de novo a partir do Git** (push ou nova publicação do ramo). Um "Redeploy" de uma publicação antiga herda as variáveis dessa publicação (verificado na C.3, 18/12/2026).
 - Bases Supabase por ambiente: **Production** → produção (`dfoxwpntwqrhnlppjzjp`); **Preview e Development** → testes (`vendaflow-testes`, `xgslodqvuzpithhmpnwg`). Os 11 Previews anteriores à separação (13/12/2026, 21:00 UTC) apontam para a produção e não devem ser usados para testes.
 
 ## Fora do âmbito (até aprovação explícita)
