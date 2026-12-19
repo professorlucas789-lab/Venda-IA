@@ -150,7 +150,7 @@ A interface **nunca** chama estas operações diretamente. Chama as rotas `/api/
 
 - Fórmula: `reserva = custoReservaUsd(entrada_estimada, max_tokens) × M`, em que `custoReservaUsd` usa o preço conservador ($10 / $50 por milhão de tokens, CONFIRMADO em `custos.ts`) e `M` é o multiplicador de tentativas.
 - **Valor de `M` no teste de ligação (MVP-0) e no MVP-1: `M = 1`.** Justificação: com `fallbacks: "default"` (CONFIRMADO em `teste-ligacao.ts`), uma recusa pode gerar **uma** segunda tentativa noutro modelo (**HIPÓTESE**: o número e o modelo de recurso não foram verificados). A tentativa principal no Opus 5.5 custa no máximo $4 / $20 por milhão; a diferença para o preço conservador ($6 / $30) cobre uma tentativa de recurso com os mesmos tokens num modelo que custe até $6 / $30 por milhão. Assim, `M = 1` já cobre "principal + 1 recurso" nesse intervalo de preços.
-- `M` passa a **2** se se verificar uma destas condições: (a) o modelo de recurso custar mais de $6 / $30 por milhão; (b) puder haver mais de uma tentativa de recurso; (c) o modelo principal mudar para um mais caro do que o Opus 5.5. A verificação faz parte da etapa C, com `usage.iterations` de respostas reais.
+- `M` passa a **2** se se verificar uma destas condições: (a) o modelo de recurso custar mais de $6 / $30 por milhão; (b) puder haver mais de uma tentativa de recurso; (c) o modelo principal mudar para um mais caro do que o Opus 5.5. A verificação faz parte da etapa C, com `usage.iterations` de respostas reais. **Resultado (C.4, 19/12/2026):** nas 2 chamadas reais, o custo gravado ($0,000300 = 30 + 9 tokens a $4 / $20) é exatamente o de uma só tentativa e ficou abaixo da reserva ($0,015640), sem `excedeu_reserva`. **`M = 1` mantém-se.** Limite da prova: o campo `usage.iterations` não foi lido diretamente; a conclusão vem do custo, e uma recusa com recurso a outro modelo não ocorreu, por isso o caso (b) continua por observar.
 - As repetições automáticas do SDK (`maxRetries: 2`, CONFIRMADO em `cliente.ts`) só ocorrem em erros temporários (429, 5xx, rede); a hipótese de que pedidos recusados com erro não são faturados está **NÃO VERIFICADA** e entra na reconciliação mensal (3.10).
 - Se mesmo assim o custo estimado exceder o reservado, o registo guarda a verdade (`excedeu_reserva = true`) e o excesso entra nos limites a partir da execução seguinte. O excesso máximo possível fica documentado e testado.
 
@@ -239,7 +239,7 @@ Validade da reserva: 10 minutos (valor atual de `VALIDADE_RESERVA_MS`), mantida.
 | Dupla cobrança | Chave de idempotência única (3.9); `concluir_execucao` só aceita `em_curso` (segunda chamada → "já concluída", sem alterar valores) |
 | Repetições controladas | Só as do SDK, dentro da mesma reserva (3.9) |
 | Auditoria | Evento em `execucoes_eventos` em cada transição (3.10) |
-| Tempo limite | Catálogo de testes (CONFIRMADO, leitura de `pg_roles` na G.7-A.2): `authenticator` tem `statement_timeout = 8s` e `lock_timeout = 8s`; `authenticated` tem `statement_timeout = 8s`; `anon` tem `3s`; `service_role` **não tem configuração própria**. Que os 8 s do `authenticator` se aplicam aos pedidos com a chave secreta (papel `service_role`) é **HIPÓTESE** a verificar na etapa A ou B (verificação V2, secção 11.13). As funções privilegiadas definem também um `lock_timeout` próprio (`set lock_timeout = '5s'` na definição), para não depender dessa hipótese. Bloqueio não obtido → a rota responde "tente de novo", nada é gasto |
+| Tempo limite | Catálogo de testes (CONFIRMADO, leitura de `pg_roles` na G.7-A.2): `authenticator` tem `statement_timeout = 8s` e `lock_timeout = 8s`; `authenticated` tem `statement_timeout = 8s`; `anon` tem `3s`; `service_role` **não tem configuração própria**. Que os 8 s do `authenticator` se aplicam aos pedidos com a chave secreta (papel `service_role`) era HIPÓTESE e está **CONFIRMADO** pela V2 na etapa C (C.5, 19/12/2026): por HTTP com a chave secreta, `statement_timeout = 8s` e `lock_timeout = 8s`, papel `service_role`. As funções privilegiadas definem também um `lock_timeout` próprio (`set lock_timeout = '5s'` na definição), que é o que decide primeiro: com o bloqueio retido, a reserva falhou com `55P03` aos 5,36 s (C5). Bloqueio não obtido → a rota responde "tente de novo", nada é gasto |
 
 ### 5.2 Testes de concorrência (obrigatórios na etapa C)
 
@@ -303,7 +303,7 @@ O servidor (rotas Next.js na Vercel) usa um **segundo cliente Supabase**, só do
      - **Regra:** `authenticated` **não pode executar nenhuma função financeira nem de validação do sistema**. A exceção mínima é `decidir_entregavel` (7.4).
      - Cada migração faz primeiro `REVOKE EXECUTE … FROM PUBLIC, anon, authenticated` em **todas** as funções novas e só depois concede o que está na matriz.
      - Nenhuma migração usa `GRANT … ON ALL FUNCTIONS IN SCHEMA privado` nem altera os privilégios por omissão do esquema `privado` para `authenticated`. Assim, uma função privada nova nasce inacessível a `authenticated`.
-  4. Chamado com a sessão do utilizador, uma função financeira falha com `42501` no PostgreSQL (sem EXECUTE). O código HTTP que o PostgREST devolve nesse caso (401, 403 ou 404) é **HIPÓTESE** e é verificado em V1 (secção 11.13). Chamado com a chave secreta, funciona.
+  4. Chamado com a sessão do utilizador, uma função financeira falha com `42501` no PostgreSQL (sem EXECUTE). O código HTTP que o PostgREST devolve nesse caso é **403** com código `42501` (**CONFIRMADO** em V1, etapa C, 19/12/2026), e a tentativa não cria nenhuma linha. Chamado com a chave secreta, funciona (HTTP 200).
 
 ### 6.3 Regras de EXECUTE (não confiar nos valores por omissão)
 
@@ -529,7 +529,7 @@ Pré-requisitos comuns:
 | 8 Security Advisor | **PASS com exceção aceite pelo PO**: 0 erros, 0 sugestões e 0 avisos sobre a base de dados; 1 aviso de Auth fora do âmbito ("Leaked Password Protection Disabled"), ver 11.16 |
 | 9 Sem SQL dinâmico (V5) | PASS |
 | 10 Chaves das linhas antigas | PASS sem conteúdo em testes (`execucoes` vazia); provado na base local com linhas antigas |
-| 11 `auth.uid()` nulo no caminho `service_role` | PASS simulado em SQL; prova HTTP em V1 (etapa C) |
+| 11 `auth.uid()` nulo no caminho `service_role` | PASS simulado em SQL; prova HTTP: **PASS** (V2/V3, C.5, 19/12/2026) |
 
 Desvios e decisões registados na A.1:
 1. **F4:** com $4,50 + $0,500001 decide o limite por execução (`motivo = execucao`), porque a ordem é execução → mês → dia (igual a `limites.ts`). A fronteira do dia testa-se em F4b ($4,60 + $0,400001 → `dia`) e F4c ($4,60 + $0,40 = $5,00 → permitido). Corrigir o texto de F4 na etapa B, quando o ficheiro de casos partilhado (10.B critério 7) for criado.
@@ -562,6 +562,38 @@ Desvios e decisões registados na A.1:
 | Custos | Teste real com a Anthropic só com autorização expressa e chave de testes com limite próprio (D-G6-4); custo previsto < $0,05 |
 | Riscos | Baixo (só testes) |
 | Reversão | Não aplicável (não altera nada) |
+
+#### Resultado da etapa C em testes (19/12/2026)
+
+**Estado: CONCLUÍDA EM TESTES.** Critérios EC1–EC9 (= critérios 1–9 desta tabela) todos **PASS**, com evidência no Preview do `mvp-1` e no SQL Editor do `vendaflow-testes`. Produção: não tocada.
+
+| Passo | O quê | Evidência |
+|---|---|---|
+| C.0 | Rede da sessão de trabalho só com o Preview e a base de testes (produção retirada) | Ambiente aprovado pelo PO; a chave secreta nunca passou pela sessão (recusada pelo PO) |
+| C.1 | Paridade SQL ↔ TypeScript: `supabase/verificacao/C_paridade_verificacao.sql`, gerado de `casos-fronteira.json` por `scripts/gerar-paridade-sql.mjs` (commit `c4aae80`) | Local: 29/29 PASS, 3/3 mutações detetadas. `vendaflow-testes`: **29 PASS, 0 FAIL, 0 NÃO VERIFICADO**, nada gravado |
+| C.2 | Preview com sessão real | Login, botão, "Gasto estimado" e "Reservado agora" visíveis (fecha 11.2 no lado do browser) |
+| C.3 | Chave Anthropic **falsa** no Preview (`C3_chave_falsa_verificacao.sql`) | `falhou`, custo 0, `sem_custo`, `chave_invalida: 401`, eventos `reservada → iniciada → falhou`, `consumiu = nao` |
+| C.4 | Chave Anthropic **de testes** (workspace `vendaflow-testes`, limite $5/mês) só em Preview/`mvp-1` (`C4_teste_real_verificacao.sql`) | 2 execuções `concluida`, $0,000300 cada (30 + 9 tokens), `tokens_reportados`; duplo clique = 1 execução; painel hoje = mês = $0,000600, igual ao SQL |
+| C.5 | Provas por HTTP no PC do PO: `C5_preparar.sql` → `scripts/c5-provas-http.ps1` → `C5_verificacao.sql` (commit `faf9059`) | Réplica local (PostgreSQL 16 + PostgREST 12): 9/9 PASS e 4/4 mutações detetadas. `vendaflow-testes`: **9/9 PASS por HTTP e 9/9 PASS no SQL**, 0 execuções abertas, funções temporárias apagadas |
+
+| Critério 10.C | Resultado |
+|---|---|
+| 1 Teste real (EC1) | PASS (C.4) |
+| 2 Duplo clique (EC2) | PASS (C.4): 1 execução. Limite: não distingue se o segundo clique foi travado na página ou no servidor; cada clique gera uma chave nova, por isso a proteção contra cliques repetidos é a da página; a do servidor (mesma chave) é a C2 |
+| 3 C1–C5 (EC3) | PASS (C.5): C1 4 aceites (gasto do dia 3,00 / 3,50 / 4,00 / 4,50) e 6 bloqueados por `dia`; C2 o mesmo id e 1 linha; C3 1 `ok` + 1 `ja_concluida`, 1 evento; C4 ≤ 1 aceite e nenhuma reserva acima de $5; C5 `55P03` aos 5,36 s, 0 linhas |
+| 4 Gravação final que não acontece (EC4) | PASS (C.5): `reservada → iniciada → por_reconciliar` (ator `expiracao`, `custo_assumido = 0.010000`, nunca $0) → reconciliada como `falhou`, custo 0 |
+| 5 Chave Anthropic falsa (EC5) | PASS (C.3) |
+| 6 Paridade (EC6) | PASS: SQL e TypeScript (C.1); painel igual ao SQL a $0 (C.1), $0,000600 (C.4) e $3,000400 (C.5, só no SQL) |
+| 7 V1 (EC7) | PASS: chave secreta → HTTP 200; sessão do utilizador → **HTTP 403, `42501`**, 0 linhas |
+| 8 V2 (EC8) | PASS: `statement_timeout = 8s`, `lock_timeout = 8s`, papel `service_role`, `auth.uid()` nulo; função apagada (SQL: 0 restantes) |
+| 9 `M` (EC9) | PASS: `M = 1` mantém-se (3.6) |
+
+Desvios e notas:
+1. **Redeploy da Vercel:** um "Redeploy" de uma publicação antiga herda as variáveis dessa publicação. Depois de mudar variáveis, publica-se de novo a partir do Git (verificado na C.3).
+2. **Reserva do teste de ligação:** $0,015640 (64 + 300 tokens ao preço conservador). É a reserva que conta nos limites enquanto a execução está aberta.
+3. **C5 sem coordenação manual:** a retenção do bloqueio foi feita por uma segunda função temporária, só `service_role`, que retém o bloqueio dos limites 7 s; apagada no passo 3 (mudança comunicada ao PO antes da execução).
+4. **Dados sintéticos deixados no `vendaflow-testes`:** 23 execuções da C.5 (`tipo = 'vf_c5'`, `agente` `vf_c5_*`, modelo `vf-c5-sem-ia`), todas fechadas; o gasto de 19/12/2026 na base de testes ficou em $3,000400 (quase todo sintético). Não há DELETE: o histórico é só de acrescentar.
+5. **Chave Anthropic de testes:** fica em Preview/`mvp-1` até decisão do PO (expira a 18/01/2027; limite do workspace $5/mês).
 
 ### D. Revogação da escrita direta em `execucoes`
 
@@ -600,7 +632,7 @@ Desvios e decisões registados na A.1:
 | # | Pendência | Bloqueia | Estado |
 |---|---|---|---|
 | 11.1 | ~~Preview ligado à base de produção~~. Os Previews novos usam a base de testes; os 11 Previews antigos continuam ligados à produção e não devem ser usados | B, C | **Fechada** (H.11-R, 18/12/2026) |
-| 11.2 | **Login real** (Auth → JWT → PostgREST) não testado; o contentor de trabalho bloqueia o endereço do projeto de testes | C (concorrência e teste real) | NÃO VERIFICADO |
+| 11.2 | ~~**Login real** (Auth → JWT → PostgREST) não testado~~. Testado no Preview (C.2) e por HTTP no PC do PO (C.5: login → sessão → RPC recusada com 403) | C (concorrência e teste real) | **Fechada** (19/12/2026) |
 | 11.3 | **G1 aplicada só em testes**; falta produção | **Qualquer etapa em produção** (pré-requisito comum, secção 10) | Aberta |
 | 11.4 | ~~Commits só locais~~: G1 (`c5d6a18`), contrato (`8a13fec`) e correção G.7-A.3 já estão em `origin/mvp-1` (HEAD `c154725`). Resta: o cabeçalho do ficheiro G1 diz "PENDENTE DE APROVAÇÃO (não aplicada)", mas a G1 está aplicada em testes (falta produção, 11.3). Corrigir o cabeçalho exige uma etapa própria, porque o ficheiro deve ficar igual ao aplicado | Rastreabilidade | Parcialmente fechada |
 | 11.5 | **Versões das migrações divergentes**: testes `20261213191415…` contra ficheiros `20261212120000…`. **Acréscimo (18/12/2026):** a migração `20261218120000_integridade_financeira` foi aplicada em testes pelo SQL Editor e **não está** no histórico de migrações do projeto | **Qualquer etapa em produção** (pré-requisito comum, secção 10) | Aberta |
@@ -617,13 +649,13 @@ Desvios e decisões registados na A.1:
 
 ### 11.13 Verificações técnicas ainda não demonstradas
 
-Nenhuma destas verificações está feita. Cada uma tem uma etapa e um critério; enquanto não passar, o ponto continua HIPÓTESE ou NÃO VERIFICADO.
+Cada uma tem uma etapa e um critério; enquanto não passar, o ponto continua HIPÓTESE ou NÃO VERIFICADO. Estado atualizado na etapa C (19/12/2026).
 
 | # | Verificação | Como | Etapa | Estado |
 |---|---|---|---|---|
-| V1 | RPC real por HTTP (Data API → entrada `public` → função `privado`) com a chave secreta; recusa com a sessão do utilizador | Script a partir de um ambiente com rede para o projeto de testes (o contentor atual bloqueia o endereço) | C (critério 7) | NÃO VERIFICADO |
-| V2 | `statement_timeout` / `lock_timeout` efetivos no caminho `service_role` | Função de diagnóstico temporária, só em testes | C (critério 8) | HIPÓTESE (5.1) |
-| V3 | `auth.uid()` dentro de `SECURITY DEFINER` devolve o `sub` da sessão; nulo com a chave secreta | SQL com claims simuladas (A, E) e HTTP real (C) | A (11), E (D5) | Caminho `service_role` **PASS simulado em SQL** (A.3, 18/12/2026); falta HTTP real (C) e o caminho com sessão (E) |
+| V1 | RPC real por HTTP (Data API → entrada `public` → função `privado`) com a chave secreta; recusa com a sessão do utilizador | Script a partir de um ambiente com rede para o projeto de testes (o contentor atual bloqueia o endereço) | C (critério 7) | **PASS** (C.5, 19/12/2026: 200 com a chave secreta; 403 `42501` com a sessão, 0 linhas) |
+| V2 | `statement_timeout` / `lock_timeout` efetivos no caminho `service_role` | Função de diagnóstico temporária, só em testes | C (critério 8) | **CONFIRMADO** (C.5, 19/12/2026: 8s / 8s; função apagada) |
+| V3 | `auth.uid()` dentro de `SECURITY DEFINER` devolve o `sub` da sessão; nulo com a chave secreta | SQL com claims simuladas (A, E) e HTTP real (C) | A (11), E (D5) | Caminho `service_role` **PASS** em SQL (A.3) e por HTTP real (C.5, 19/12/2026: `auth.uid()` nulo); falta o caminho com sessão (E) |
 | V4 | Chave secreta **exclusiva de testes**, só em Preview e Development; a de produção só em Production | Lista de variáveis da Vercel por ambiente (nomes, nunca valores), verificada pelo dono | Antes de B | NÃO VERIFICADO |
 | V5 | Ausência de SQL dinâmico inseguro | Procurar `EXECUTE` em corpos `plpgsql` das migrações novas: 0 | A, E | **PASS na etapa A** (catálogo de testes e ficheiro, 18/12/2026); repetir na E |
 | V6 | Comportamento dos triggers: INVOKER (T1–T4) e trigger sem EXECUTE a disparar | SQL em testes | E | HIPÓTESE forte |
