@@ -627,6 +627,41 @@ Desvios e decisões registados durante o bloco:
 | Riscos | Médio: é o único fluxo de IA em produção. Mitigação: as permissões atuais continuam em vigor, por isso a versão anterior do código continua a funcionar se for preciso voltar atrás |
 | Reversão | Reverter o commit; as funções da etapa A ficam sem uso e não incomodam |
 
+#### Etapa B em produção: plano e critérios (BP0), aprovado a 19/12/2026
+
+Ponto de partida (CONFIRMADO no Git): o `main` (`cc2f2ec`) é antecessor do `mvp-1`, por isso a publicação é um fast-forward. Dos commits do `mvp-1` posteriores à B, só o `dc08b1a` (ensaio E-a) muda código: `mudarEstado` deixa de enviar `atualizado_em` e conta com o trigger da migração E, que ainda não existe em produção. O `bb72846` tem o código da B tal como foi testado no Preview durante a C.
+
+Decisões do PO:
+- **D-BP-1 (a):** o `main` avança só até `bb72846`. O código do E-a vai com a E em produção.
+- **D-BP-2 (b):** antes de criar a chave secreta de produção, o `service_role` perde SELECT/INSERT/UPDATE/DELETE nas 6 tabelas (migração `20261219140000_service_role_sem_crud.sql`). Resolve a divergência D-AP-1 e repõe a regra da 6.5. Aplica-se também em testes, onde não muda nada, só para manter o histórico igual. Esta migração fica no `mvp-1` e chega ao `main` mais tarde, com a E.
+- **D-BP-3 (a):** um teste de ligação real em produção pelo caminho novo (≈ $0,0003). É pré-requisito da D em produção.
+
+| # | Critério | Onde |
+|---|---|---|
+| BP0 | Plano, critérios e decisões neste contrato; commit e push do `mvp-1` | sessão |
+| BP1 | No `bb72846`: `npm ci`, `check` e `build` passam; 0 escritas diretas em `execucoes`; nenhuma rota lê `user_id` do pedido; nenhum `sb_secret_` no repositório nem `SUPABASE_SECRET_KEY` em `.next/static` | contentor da sessão |
+| BP2 | Migração `20261219140000` aplicada em produção pelo SQL Editor; `BP2_service_role_sem_crud_verificacao.sql` com RESUMO `PASS=6 FAIL=0`; aplicada em testes; registada no histórico dos dois projetos com `migration repair --status applied` | SQL Editor + CLI no PC do PO |
+| BP3 | Security Advisor da produção: 0 erros, 0 avisos, 0 sugestões | painel |
+| BP4 | Chave secreta da produção criada pelo PO e colocada por ele na Vercel como `SUPABASE_SECRET_KEY`, só em **Production**, marcada como Sensitive. Preview e Development continuam com a chave de testes. Verificado pelos nomes e ambientes das variáveis, sem desencriptar | painel + Vercel |
+| BP5 | Push de `bb72846` para o `main` (fast-forward, com autorização própria); publicação de produção READY a partir desse commit, sem erros no build | Git + Vercel |
+| BP6 | App em produção: login; criar, editar e apagar um produto; o Assistente mostra "Gasto estimado" e "Reservado agora" | navegador do PO |
+| BP7 | Um clique no teste de ligação → "Ligação OK". SQL: execução `concluida`, `origem_custo = 'tokens_reportados'`, eventos `reservada → iniciada → concluida`, 0 reservas abertas, valores de hoje e do mês do painel iguais aos do SQL | navegador + SQL Editor |
+| BP8 | Logs da Vercel sem erros em `/api/ia/*` na janela do teste | Vercel |
+| BP9 | Relatório neste contrato e no `CLAUDE.md`; push do `mvp-1`; reversão documentada | sessão |
+
+Ordem: BP0 → BP1 → BP2/BP3 → BP4 → BP5 → BP6 → BP7 → BP8 → BP9.
+
+Reversão:
+- **Código:** "Instant Rollback" na Vercel para a publicação de produção anterior. O código antigo continua a funcionar, porque a A só acrescentou coisas e esse código não usa o `service_role`.
+- **BP2:** `BP2_service_role_sem_crud_reversao.sql`, seguido de `migration repair --status reverted 20261219140000`.
+
+Riscos:
+1. O push para o `main` publica logo em produção. Mitigação: BP1 antes, rollback imediato disponível.
+2. Uma chave errada em Production (a de testes) dá 401 antes de qualquer reserva e não grava nada. Sem chave, o teste recusa com mensagem clara e não gasta nada.
+3. A chave secreta da produção nunca passa pelo chat nem por ficheiros. Só o PO a vê.
+
+Ensaio do BP2 na réplica local (19/12/2026): no estado da produção (`service_role` com SIUD), a verificação dá FAIL (24 permissões); depois da migração, PASS=6 (0 permissões). Repetir a migração não dá erro, e a reversão repõe as 24. Como `service_role`, `reservar_execucao` continua a funcionar (escrita desfeita) e a leitura direta de `execucoes` é recusada com `42501`.
+
 ### C. Validação funcional
 
 | Item | Conteúdo |
