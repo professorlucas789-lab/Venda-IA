@@ -679,6 +679,36 @@ Notas:
 - **Nota sobre a verificação D:** depois da E-a, `D_execucoes_so_leitura_verificacao.sql` dá 14/16. Os 2 FAIL são esperados (o script D confirmava que `entregaveis` mantinha S/I/U/D e que havia 21 políticas; a E-a muda exatamente isso). Os testes da D sobre `execucoes` continuam PASS.
 - **Ficheiros:** verificação `supabase/verificacao/E_validacoes_protegidas_verificacao.sql` (28 testes + RESUMO, escritas sempre desfeitas); reversão `supabase/verificacao/E_validacoes_protegidas_reversao.sql`.
 
+#### Resultado do ensaio E-a em testes (19/12/2026)
+
+**Estado: ENSAIO E-a CONCLUÍDO EM TESTES.** ET0–ET9 todos **PASS**. A E-a em produção continua por fazer e mantém todos os pré-requisitos; a E-b continua por fazer (entra com a migração do esquema MVP-1B).
+
+| Passo | O quê | Evidência |
+|---|---|---|
+| E.1 | Migração, verificação, reversão, `mudarEstado` e emenda (commit `dc08b1a`) | Réplica local: 22 FAIL antes; 28/28 PASS depois; migração repetida sem erro; reversão volta aos 22 FAIL e às 4 políticas em `entregaveis`; reaplicação 28/28; mutações detetadas (função de proteção como SECURITY DEFINER → 6 FAIL; trigger de data apagado em `produtos` → 2 FAIL); fluxo `reservar → iniciar → concluir` intacto com o trigger novo em `execucoes` e imutabilidade (`55000`) mantida |
+| E.3 | Migração aplicada no SQL Editor do `vendaflow-testes` | "Success. No rows returned" |
+| E.4 | `E_validacoes_protegidas_verificacao.sql` | **RESUMO PASS=28 FAIL=0**; nenhuma linha de teste ficou na base (`n=0`) |
+| E.5 | Security Advisor | 0 erros, 0 sugestões; 1 aviso de Auth (Leaked Password Protection, exceção 11.16); nenhum aviso sobre as funções novas. O Health Advisor também mostra 0/0/0 |
+| E.6 | Preview do `mvp-1` (`dc08b1a`): criar "Teste E-a", mudar o estado para Aprovado (`mudarEstado`), editar o nicho para "E-a 2" | Sem erros no ecrã; na base: `nicho = E-a 2`, `estado = aprovado`, `criado_em` 20:53:19.502 (navegador, milissegundos), `atualizado_em` 20:58:07.635129 (relógio da base, microssegundos), `et9_preview = PASS` |
+
+| Critério | Resultado |
+|---|---|
+| ET0 Emenda | PASS (commit `dc08b1a`) |
+| ET1 Funções | PASS: as 2 com `prosecdef = false`, `search_path=""`, sem EXECUTE para authenticated, anon e service_role; triggers: proteção em 3 tabelas, `atualizado_em` em 6 |
+| ET2 T1 | PASS: INSERT do dono em `preferencias` e `marcas` com validações `true` e origem `sistema` → gravado `false`/`false`/`utilizador`; 5 UPDATE de campos do sistema → `42501 campo_protegido` |
+| ET3 T2 | PASS: caminho privilegiado aceita `validado_tecnica` com parecer aprovado e `revisor_execucao_id`; sem parecer → `23514`; `validado_comercial = true` → `42501` em `entregaveis` e `preferencias` |
+| ET4 Checks | PASS: `aprovado` sem parecer → `23514`; `rejeitado` sem comentário → `23514`; controlo positivo aceite |
+| ET5 Só leitura | PASS: `authenticated` S=true, I/U/D=false; INSERT/UPDATE/DELETE → `42501 permission denied`; dono lê 1, outro utilizador 0; 1 política em `entregaveis`, 18 no total |
+| ET6 Brain editável | PASS: o dono cria, edita e apaga preferências e marcas (campos normais) |
+| ET7 V6 | PASS: como `authenticated`, INSERT conserva `2000-01-01`; UPDATE com data enviada `2000-01-02` grava `now()` da base |
+| ET8 Código | PASS: `mudarEstado` envia só `{ estado }` e usa a linha devolvida; 4 testes novos (falham todos com o código antigo); `npm run check` 318/318 |
+| ET9 Advisor, reversão, Preview | PASS: Security Advisor como em E.5; reversão testada na réplica local (não corrida nos testes reais); Preview grava e edita produtos (E.6). Limite: as capturas não mostram o clique em Refresh no Security Advisor; o resultado é posterior à migração |
+
+Notas:
+1. **Produto de teste:** "Teste E-a" fica no `vendaflow-testes` (dados de teste, sem impacto). Pode ser apagado pela app quando o PO quiser.
+2. **Verificação D depois da E-a:** 14/16 por desenho (ver a nota da emenda acima).
+3. **Sugestão do PO (19/12/2026):** no bloco "Oferta", a IA propõe promessa, público, provas e restrições e o utilizador só avalia e valida. Registada no backlog para o MVP-1B (Copywriter de Oferta); depende da E-b.
+
 ### F. Testes de regressão
 
 | Item | Conteúdo |
