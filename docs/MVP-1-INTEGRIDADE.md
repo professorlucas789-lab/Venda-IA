@@ -606,6 +606,14 @@ Desvios e notas:
 | Riscos | **Alto se aplicada antes de B em produção** (partiria o teste de ligação). Por isso os pré-requisitos são obrigatórios |
 | Reversão | `grant insert, update, delete on public.execucoes to authenticated` + recriar as 3 políticas (texto na migração MVP-0) |
 
+#### Emenda D-testes (aprovada pelo PO a 19/12/2026)
+
+- **Ensaio só em testes.** A migração `supabase/migrations/20261219120000_execucoes_so_leitura.sql` pode ser aplicada **apenas** no `vendaflow-testes`, como ensaio, antes dos pré-requisitos acima. Motivo: nos testes, o Preview do `mvp-1` já usa o caminho novo (etapa B), que só lê `execucoes` e grava através das funções financeiras.
+- **Produção sem alterações a esta regra:** a D em produção mantém **todos** os pré-requisitos da tabela acima (11.3, 11.5, A e B em produção, teste real em produção). O ensaio não conta como cumprimento de nenhum deles.
+- **Critérios do ensaio (DT0–DT7):** (DT0) esta emenda; (DT1) catálogo: `authenticated` só SELECT em `execucoes`, `anon` sem nada, 1 política (SELECT) em `execucoes`, as outras 5 tabelas iguais, 21 políticas no total; (DT2) dono com sessão simulada: INSERT, UPDATE e DELETE → `42501`, nada gravado; (DT3) SELECT do dono = total real; outro utilizador → 0; (DT4) teste de ligação no Preview com a chave Anthropic de testes revogada → `falhou`, custo 0, eventos `reservada → iniciada → falhou`, painel igual ao SQL; (DT5) Security Advisor sem alertas da base de dados (mantém-se a exceção de Auth, 11.16); (DT6) reversão escrita e testada na réplica local; (DT7) `npm run check` passa e `src/` sem escritas diretas em `execucoes`.
+- **Ficheiros:** verificação `supabase/verificacao/D_execucoes_so_leitura_verificacao.sql` (DT1–DT3 e complemento de DT4, com linha RESUMO); reversão `supabase/verificacao/D_execucoes_so_leitura_reversao.sql`.
+- **Nota técnica:** a revogação é necessária. Só com as políticas apagadas, UPDATE e DELETE do dono afetam 0 linhas **sem erro** (verificado na réplica local); com a revogação dão `42501`.
+
 ### E. Proteção das validações e `atualizado_em`
 
 | Item | Conteúdo |
