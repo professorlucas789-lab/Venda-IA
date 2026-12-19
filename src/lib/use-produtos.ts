@@ -168,14 +168,22 @@ export async function atualizarProduto(id: string, dados: DadosProduto): Promise
   atualizarCache((produtos) => produtos.map((p) => (p.id === id ? atualizado : p)));
 }
 
-export async function mudarEstado(id: string, estado: EstadoProduto): Promise<void> {
-  const atualizadoEm = new Date().toISOString();
-  const { error } = await clienteSupabase()
+/**
+ * Muda só o estado. A data de atualização é definida pela base (trigger `definir_atualizado_em`,
+ * etapa E-a do contrato de integridade); a cache usa a linha devolvida, nunca o relógio do navegador.
+ */
+export async function mudarEstado(id: string, estado: EstadoProduto): Promise<Produto> {
+  const { data, error } = await clienteSupabase()
     .from("produtos")
-    .update({ estado, atualizado_em: atualizadoEm })
-    .eq("id", id);
+    .update({ estado })
+    .eq("id", id)
+    .select(COLUNAS_PRODUTO)
+    .maybeSingle<LinhaProduto>();
   if (error) falhar(error);
-  atualizarCache((produtos) => produtos.map((p) => (p.id === id ? { ...p, estado, atualizadoEm } : p)));
+  if (!data) throw new Error("Produto não encontrado. Pode ter sido apagado noutro dispositivo.");
+  const atualizado = converter(data);
+  atualizarCache((produtos) => produtos.map((p) => (p.id === id ? atualizado : p)));
+  return atualizado;
 }
 
 export async function apagarProduto(id: string): Promise<void> {

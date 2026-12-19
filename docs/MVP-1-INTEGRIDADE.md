@@ -654,6 +654,31 @@ Notas:
 | Riscos | Baixo hoje (sem código que use estes campos); alto se o MVP-1B começar sem esta etapa |
 | Reversão | `drop trigger`/`drop function`; `drop table decisoes_entregaveis`; repor os privilégios de `entregaveis`; remover colunas e checks novos |
 
+#### Emenda E-a-testes (aprovada pelo PO a 19/12/2026)
+
+- **Divisão da etapa E em duas partes:**
+  - **E-a (agora, ensaio):** trigger `atualizado_em` nas 6 tabelas; trigger de campos protegidos em `entregaveis`, `preferencias` e `marcas`; colunas `parecer_revisor` e `revisor_execucao_id` e os 3 checks; `entregaveis` só de leitura para `authenticated`; `mudarEstado` passa a usar a linha devolvida pela base. Um só ficheiro: `supabase/migrations/20261219130000_validacoes_protegidas.sql` (substitui os dois ficheiros previstos na tabela acima).
+  - **E-b (depois):** `decidir_entregavel`, `decisoes_entregaveis` e testes D1–D5 (7.4). Entram com a migração do esquema MVP-1B (`grupo_id`, `chave_idempotencia`, `motivo_versao`, estado `falhou`), **antes de qualquer código do MVP-1B**. Motivo: a função depende de colunas que ainda não existem; criá-la agora obrigaria a reescrevê-la.
+- **Ensaio só em testes.** A E-a pode ser aplicada **apenas** no `vendaflow-testes`. Em produção, mantém **todos** os pré-requisitos (A, B e D em produção, 11.3, 11.5). O ensaio não conta como cumprimento de nenhum deles.
+- **Critérios do ensaio (ET0–ET9):**
+
+| # | Critério |
+|---|---|
+| ET0 | Esta emenda |
+| ET1 | As 2 funções de trigger com `prosecdef = false` e `search_path = ''`, sem EXECUTE para public, anon, authenticated e service_role (T4) |
+| ET2 | T1: como `authenticated`, INSERT com `validado_tecnica`/`validado_comercial = true` ou `origem = 'sistema'` → gravado `false`/`utilizador`; UPDATE desses campos → `42501` |
+| ET3 | T2: no caminho privilegiado (postgres), `validado_tecnica = true` com parecer aprovado e `revisor_execucao_id` → aceite; sem parecer → check (`23514`); `validado_comercial = true` → recusado (`42501`) mesmo no caminho privilegiado |
+| ET4 | `aprovado` sem parecer aprovado → recusado; `rejeitado` sem comentário → recusado |
+| ET5 | `entregaveis`: `authenticated` só SELECT (INSERT/UPDATE/DELETE → `42501`); o dono lê; outro utilizador vê 0; 18 políticas nas 6 tabelas |
+| ET6 | O dono cria, edita e apaga os campos normais de preferências e marcas |
+| ET7 | V6: UPDATE como `authenticated` em `produtos` → `atualizado_em = now()` da base, sem EXECUTE na função; INSERT conserva a data enviada |
+| ET8 | `mudarEstado` usa a linha devolvida pela base, com teste unitário; `npm run check` passa |
+| ET9 | Security Advisor sem alertas da base; reversão testada na réplica local; o Preview continua a gravar e a editar produtos (teste manual curto) |
+
+- **Nota sobre o T1 em `entregaveis`:** como `authenticated` deixa de ter INSERT/UPDATE em `entregaveis` (ET5), a recusa por permissão (`42501`) cobre o T1 dessa tabela. O trigger é testado como `authenticated` em `preferencias` e `marcas`, e no caminho privilegiado em `entregaveis` (ET3).
+- **Nota sobre a verificação D:** depois da E-a, `D_execucoes_so_leitura_verificacao.sql` dá 14/16. Os 2 FAIL são esperados (o script D confirmava que `entregaveis` mantinha S/I/U/D e que havia 21 políticas; a E-a muda exatamente isso). Os testes da D sobre `execucoes` continuam PASS.
+- **Ficheiros:** verificação `supabase/verificacao/E_validacoes_protegidas_verificacao.sql` (28 testes + RESUMO, escritas sempre desfeitas); reversão `supabase/verificacao/E_validacoes_protegidas_reversao.sql`.
+
 ### F. Testes de regressão
 
 | Item | Conteúdo |

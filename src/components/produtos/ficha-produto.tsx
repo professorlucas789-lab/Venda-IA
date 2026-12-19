@@ -169,7 +169,11 @@ export function FichaProduto({ id }: { id: string }) {
           id="estado"
           value={produto.estado}
           disabled={ocupado}
-          onChange={(e) => void executar(() => mudarEstado(produto.id, e.target.value as EstadoProduto))}
+          onChange={(e) =>
+            void executar(async () => {
+              await mudarEstado(produto.id, e.target.value as EstadoProduto);
+            })
+          }
           className="w-full rounded-xl border border-border bg-background px-4 py-3 text-base outline-none focus:border-accent sm:max-w-xs"
         >
           {ESTADOS_PRODUTO.map((e) => (
