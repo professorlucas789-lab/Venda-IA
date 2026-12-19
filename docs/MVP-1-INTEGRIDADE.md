@@ -614,6 +614,35 @@ Desvios e notas:
 - **Ficheiros:** verificação `supabase/verificacao/D_execucoes_so_leitura_verificacao.sql` (DT1–DT3 e complemento de DT4, com linha RESUMO); reversão `supabase/verificacao/D_execucoes_so_leitura_reversao.sql`.
 - **Nota técnica:** a revogação é necessária. Só com as políticas apagadas, UPDATE e DELETE do dono afetam 0 linhas **sem erro** (verificado na réplica local); com a revogação dão `42501`.
 
+#### Resultado do ensaio D em testes (19/12/2026)
+
+**Estado: ENSAIO CONCLUÍDO EM TESTES.** DT0–DT7 todos **PASS**. A D em produção continua por fazer e mantém todos os pré-requisitos.
+
+| Passo | O quê | Evidência |
+|---|---|---|
+| D.1 | Migração, verificação, reversão e emenda (commit `b627ced`) | Réplica local: 16/16 PASS depois da migração; 6 FAIL antes e depois da reversão; migração repetida sem erro; mutação "políticas apagadas sem revogação" detetada (UPDATE/DELETE aceites sem erro) |
+| D.2 | Chave Anthropic de testes `vendaflow-preview-mvp1` **apagada** na consola (workspace `vendaflow-testes`) | Workspace com 0 chaves; organização passou de 9 para 8 chaves; a chave de produção não foi tocada |
+| D.3 | Migração aplicada no SQL Editor do `vendaflow-testes` | "Success. No rows returned" |
+| D.4 | `D_execucoes_so_leitura_verificacao.sql` | **RESUMO PASS=16 FAIL=0** |
+| D.5 | Teste de ligação no Preview do `mvp-1` com a chave revogada; `D5_teste_ligacao_verificacao.sql` | Ecrã: "A chave da IA foi recusada (inválida ou apagada)"; painel $3,00 / $3,00, reservado $0,00. SQL: `falhou`, custo 0, `sem_custo`, `chave_invalida: 401`, `reservada → iniciada → falhou`, `consumiu = nao`, painel `hoje = mês = $3.000400` |
+| D.6 | Security Advisor | 0 erros, 0 sugestões; 1 aviso de Auth (exceção 11.16) |
+| D.7 | Variável `ANTHROPIC_API_KEY` de Preview/`mvp-1` apagada na Vercel | Lista de variáveis (só nomes e ambientes): uma só `ANTHROPIC_API_KEY`, em Production; `SUPABASE_SECRET_KEY` só em Preview, intacta |
+
+| Critério | Resultado |
+|---|---|
+| DT0 Emenda | PASS (commit `b627ced`) |
+| DT1 Catálogo | PASS: `authenticated` em `execucoes` S=true, I/U/D=false; `anon` nada; 1 política (SELECT); outras 5 tabelas com S/I/U/D; 21 políticas (20 + 1) |
+| DT2 Escrita do dono | PASS: INSERT, UPDATE e DELETE → `42501: permission denied for table execucoes`; 0 linhas de teste na base |
+| DT3 Leitura | PASS: dono lê 26 de 26 (23 da C.5 + 3 da C.3/C.4); outro utilizador 0 |
+| DT4 Funções ainda gravam | PASS: em SQL (reservar → falhar, desfeito) e no Preview (teste de ligação registado só pelas funções) |
+| DT5 Security Advisor | PASS com a exceção de Auth já aceite. Limite: as capturas não mostram se o linter foi corrido de novo depois da migração; a migração só retira privilégios, por isso não pode criar avisos |
+| DT6 Reversão | PASS na réplica local; não corrida nos testes reais |
+| DT7 Código | PASS: `npm run check` (314/314); `src/` sem INSERT/UPDATE/DELETE em `execucoes` |
+
+Notas:
+1. **Preview sem chave Anthropic:** a partir da próxima publicação do `mvp-1`, o passo 1 do Assistente mostra "chave em falta" e o teste de ligação não chega à base. Um novo teste real em Preview exige uma chave de testes nova (workspace `vendaflow-testes`, limite $5/mês).
+2. **Consumo da organização Anthropic sem relação com o VendaFlow:** durante o D.2 o saldo desceu de US$ 13,37 para US$ 13,24, com a chave do VendaFlow a US$ 0,00. Fica no backlog já registado (chave que consome Haiku e Sonnet).
+
 ### E. Proteção das validações e `atualizado_em`
 
 | Item | Conteúdo |
