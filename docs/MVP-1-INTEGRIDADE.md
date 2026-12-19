@@ -509,7 +509,7 @@ Pré-requisitos comuns:
 
 #### Resultado da etapa A em testes (18/12/2026)
 
-**Estado: CONCLUÍDA EM TESTES** (com uma exceção aceite no critério 8). Produção: **não aplicada** (pré-requisitos 11.3, 11.5, 11.14 e 11.16 por cumprir).
+**Estado: CONCLUÍDA EM TESTES** (com uma exceção aceite no critério 8). Produção: **aplicada a 19/12/2026** (ver "Resultado da etapa A em produção", abaixo).
 
 | Passo | O quê | Evidência |
 |---|---|---|
@@ -586,6 +586,33 @@ Desvios e decisões registados na A.1:
 1. A verificação da A foi escrita para testes. Antes de a correr em produção, confirmar na réplica local que desfaz todas as escritas e não exige um segundo utilizador (a produção só tem 1).
 2. A G1 retira o TRUNCATE a `authenticated`. A app não o usa (CONFIRMADO no código: só select/insert/update/delete), mas o AP4 prova-o em produção.
 3. A reparação do histórico mexe só em `supabase_migrations.schema_migrations`, não no esquema. Um erro deixa o histórico inconsistente, mas não afeta dados; corrige-se com novo `repair`.
+
+#### Resultado da etapa A em produção (19/12/2026)
+
+**Estado: CONCLUÍDA EM PRODUÇÃO.** AP0–AP11 PASS. Nenhum push para o `main`; o código em produção continua o do `main` (o teste de ligação ainda grava diretamente em `execucoes`, com a migração A já ativa).
+
+| # | O quê | Evidência | Resultado |
+|---|---|---|---|
+| AP0 | Plano, critérios e decisões registados antes de escrever em produção | commit `2b67ec5` | PASS |
+| AP1 | "Automatically expose new tables" desligado na Data API de produção | Captura depois de recarregar a página; consulta de `pg_default_acl` (`AP_consultas_producao.sql`): tabelas novas criadas por `postgres` sem SELECT/INSERT/UPDATE/DELETE para `anon` e `authenticated`, igual a testes | PASS |
+| AP2 | "Prevent use of leaked passwords" ligado no Auth de produção | Captura (Attack Protection: ENABLED); Security Advisor sem o aviso (AP8) | PASS |
+| AP3 | G1 aplicada em produção (SQL Editor) | `AP3_G1_verificacao.sql`: PASS=7 FAIL=0 (6 tabelas com RLS; 24 políticas; `anon`/`public` 0; `authenticated` só SIUD 24; `service_role` SIUDT 30 inalterado) | PASS |
+| AP4 | App de produção depois da G1 | vendaflow-ten.vercel.app: criar "Teste AP4", editar o nicho, apagar, F5 sem o produto | PASS (a oferta não foi exercitada; fora do critério; permissões de `ofertas` iguais às de `produtos` no AP3) |
+| AP5 | Histórico alinhado (CLI do Supabase 3.7.0 no PC do PO, `migration repair`) | Produção: as 5 primeiras versões em Local = Remote; D e E só locais. Testes: as 7 em Local = Remote. Os registos do painel (3 em produção, 4 em testes) foram marcados `reverted` | PASS |
+| AP6 | Migração A aplicada em produção (SQL Editor, uma transação) | "Success"; `A_integridade_financeira_verificacao.sql` + resumo: 110 PASS, 0 FAIL, 0 NÃO VERIFICADO, 2 MANUAL (projeto no topo: "PRO / vendaflow"; Security Advisor: AP8), 1 INFO (gasto do mês $0,000300) | PASS |
+| AP7 | Execução antiga intacta | `concluida`, `claude-opus-5-5`, 30+9 tokens, $0,000300, `chave_idempotencia` preenchida e única | PASS |
+| AP8 | Security Advisor de produção | 0 erros, 0 avisos, 0 sugestões | PASS |
+| AP9 | Teste de ligação real em produção (`main` sem alterações) | Um clique: "Ligação OK.", $0,0003; painel hoje $0,0003 / mês $0,0006; SQL: 2 execuções, a nova `concluida` 30+9 tokens $0,000300 com chave, 0 reservas abertas, hoje = 0,000300, mês = 0,000600 | PASS |
+| AP10 | Sem push para o `main`; reversão pronta | `main` sem commits novos; `A_integridade_financeira_reversao.sql` testada na A.1 | PASS |
+| AP11 | Relatório neste contrato e no `CLAUDE.md`; 11.3, 11.5, 11.14 e 11.16 fechadas | Esta secção e a secção 11 | PASS |
+
+Desvios e decisões registados durante o bloco:
+1. **Ordem alterada (aprovada pelo PO):** AP5a (4 versões até à G1) → AP6 (A) → AP5b (A no histórico), para o histórico nunca indicar a A antes de ela existir.
+2. **Critério AP1 corrigido a meio:** a primeira consulta contava qualquer privilégio de `anon`/`authenticated` (FAIL indevido). O critério certo são os privilégios de acesso a dados (SIUD) nas tabelas criadas por `postgres`. Resíduo conhecido: as tabelas novas continuam a receber TRUNCATE, REFERENCES, TRIGGER e MAINTAIN por omissão (padrão da plataforma, igual a testes); a Data API não usa TRUNCATE, e cada migração define as permissões explicitamente (G1).
+3. **Ensaios na réplica local antes de cada escrita:** G1 (FAIL antes, PASS depois, repetível); `migration repair` (não executa SQL; `--status applied` exige o ficheiro local, HIPÓTESE confirmada); migração A + verificação numa cópia do estado de produção (1 utilizador, 1 execução antiga): 110 PASS, escritas de teste desfeitas.
+4. **Palavras-passe das bases:** a de produção foi exposta no chat por engano e substituída por uma gerada pelo painel (confirmado pela ligação da CLI); a de testes também foi substituída. A app não usa estas palavras-passe (verificado no código). Ligações apagadas da memória do PowerShell no fim.
+5. **Divergência D-AP-1 (a):** em produção o `service_role` mantém SIUDT nas 6 tabelas; em testes não tem nada (6.5). Rever antes da B em produção.
+6. **Cabeçalhos desatualizados (só comentários):** a G1 ainda diz "PENDENTE DE APROVAÇÃO" (11.4) e a verificação da A diz "Nunca em produção". Ficam como estão: os ficheiros devem continuar iguais ao que foi aplicado; esta secção prevalece.
 
 ### B. Adaptação dos serviços
 
@@ -774,19 +801,19 @@ Notas:
 |---|---|---|---|
 | 11.1 | ~~Preview ligado à base de produção~~. Os Previews novos usam a base de testes; os 11 Previews antigos continuam ligados à produção e não devem ser usados | B, C | **Fechada** (H.11-R, 18/12/2026) |
 | 11.2 | ~~**Login real** (Auth → JWT → PostgREST) não testado~~. Testado no Preview (C.2) e por HTTP no PC do PO (C.5: login → sessão → RPC recusada com 403) | C (concorrência e teste real) | **Fechada** (19/12/2026) |
-| 11.3 | **G1 aplicada só em testes**; falta produção | **Qualquer etapa em produção** (pré-requisito comum, secção 10) | Aberta |
+| 11.3 | ~~**G1 aplicada só em testes**; falta produção~~. G1 aplicada em produção (AP3, PASS=7) | **Qualquer etapa em produção** (pré-requisito comum, secção 10) | **Fechada** (19/12/2026) |
 | 11.4 | ~~Commits só locais~~: G1 (`c5d6a18`), contrato (`8a13fec`) e correção G.7-A.3 já estão em `origin/mvp-1` (HEAD `c154725`). Resta: o cabeçalho do ficheiro G1 diz "PENDENTE DE APROVAÇÃO (não aplicada)", mas a G1 está aplicada em testes (falta produção, 11.3). Corrigir o cabeçalho exige uma etapa própria, porque o ficheiro deve ficar igual ao aplicado | Rastreabilidade | Parcialmente fechada |
-| 11.5 | **Versões das migrações divergentes**: testes `20261213191415…` contra ficheiros `20261212120000…`. **Acréscimo (18/12/2026):** a migração `20261218120000_integridade_financeira` foi aplicada em testes pelo SQL Editor e **não está** no histórico de migrações do projeto | **Qualquer etapa em produção** (pré-requisito comum, secção 10) | Aberta |
+| 11.5 | **Versões das migrações divergentes**: testes `20261213191415…` contra ficheiros `20261212120000…`. **Acréscimo (18/12/2026):** a migração `20261218120000_integridade_financeira` foi aplicada em testes pelo SQL Editor e **não está** no histórico de migrações do projeto. **Resolvida (AP5):** histórico reparado com a CLI do Supabase; produção com as 5 versões até `20261218120000`, testes com as 7, ambas iguais aos ficheiros. Regra a partir daqui: depois de aplicar uma migração pelo SQL Editor, registá-la com `migration repair --status applied <versão>` | **Qualquer etapa em produção** (pré-requisito comum, secção 10) | **Fechada** (19/12/2026) |
 | 11.6 | **Coerência produto/oferta** em `entregaveis` não obrigatória | MVP-1B (decisão) | Aberta |
 | 11.7 | **Limite mensal na consola da Anthropic**: o `CLAUDE.md` dizia $30, mas o limite da organização é **US$ 200.000** (máximo do nível). A organização é partilhada com outras apps (US$ 132,85 gastos em dezembro, quase tudo Haiku 4.5 e Sonnet 4.6 de outras chaves; a chave do VendaFlow gastou ≈ $0,0006 em 30 dias). Travão real hoje: **saldo pré-pago com recarga automática desativada**. Limite próprio do VendaFlow: workspace dedicado com limite e chave próprios, antes do teste real do MVP-1B (D-1A-12, contrato MVP-1A 9.3) | Travão final | **Fechada como não cumprida** (18/12/2026); solução no backlog |
 | 11.8 | **Registo público de contas**: desativado em produção (verificado); em testes estava ativo e foi desativado com autorização do PO (verificado após recarregar a página) | D-G6-3 | **Fechada** (18/12/2026) |
 | 11.9 | **Teste independente do `ensure_rls`** | F | Aberto |
 | 11.10 | **Divergências no `CLAUDE.md`** (avisos vs bloqueios; contrato MVP-1A, 0.1) | MVP-1B | Aberta |
 | 11.11 | **Esquemas expostos** na Data API: só `public` e `graphql_public` nos dois projetos. As 6 tabelas aparecem com permissões à medida ("custom grants", 0 de 6 com as permissões padrão), sem acesso de `anon`. Funções expostas: nenhuma (testes tem `public.rls_auto_enable`, não exposta, origem por confirmar em 11.9) | A | **Fechada** (18/12/2026) |
-| 11.14 | **"Automatically expose new tables" ligado em produção** (desligado em testes): tabelas novas recebem automaticamente as permissões padrão para `anon` e `authenticated`, contra o princípio de permissões explícitas. Desligar só afeta tabelas futuras | **A em produção** (pré-requisito, junto com 11.3) | Aberta |
+| 11.14 | **"Automatically expose new tables" ligado em produção** (desligado em testes): tabelas novas recebem automaticamente as permissões padrão para `anon` e `authenticated`, contra o princípio de permissões explícitas. Desligar só afeta tabelas futuras. **Desligado em produção (AP1)** | **A em produção** (pré-requisito, junto com 11.3) | **Fechada** (19/12/2026) |
 | 11.15 | **Regra:** nunca selecionar uma tabela na lista "Exposed tables" da Data API. A seleção substitui as permissões à medida (G1) pelas permissões padrão para `anon`, `authenticated` e `service_role`, sem migração | Permanente | Em vigor |
-| 11.12 | `service_role` sem CRUD nas tabelas | — | Passa a ser **intencional** (6.5) |
-| 11.16 | **Security Advisor de testes: 1 aviso de Auth** ("Leaked Password Protection Disabled"), fora do âmbito da base de dados. Aceite pelo PO como exceção do critério 8 da etapa A (18/12/2026). HIPÓTESE: a proteção só existe nos planos pagos, por isso não se liga no projeto de testes (Free). Em produção (Pro): verificar e ligar antes da etapa A em produção | **A em produção** (pré-requisito, junto com 11.3, 11.5 e 11.14) | Aberta |
+| 11.12 | `service_role` sem CRUD nas tabelas | — | Passa a ser **intencional** (6.5) em testes. **Produção: o `service_role` mantém SIUDT nas 6 tabelas (D-AP-1 a, 19/12/2026)**; divergência conhecida, a rever antes da B em produção |
+| 11.16 | **Security Advisor de testes: 1 aviso de Auth** ("Leaked Password Protection Disabled"), fora do âmbito da base de dados. Aceite pelo PO como exceção do critério 8 da etapa A (18/12/2026). HIPÓTESE: a proteção só existe nos planos pagos, por isso não se liga no projeto de testes (Free). Em produção (Pro): verificar e ligar antes da etapa A em produção. **Produção: ligado (AP2) e Security Advisor 0/0/0 (AP8).** Em testes a exceção mantém-se | **A em produção** (pré-requisito, junto com 11.3, 11.5 e 11.14) | **Fechada em produção** (19/12/2026) |
 
 ### 11.13 Verificações técnicas ainda não demonstradas
 
@@ -802,7 +829,7 @@ Cada uma tem uma etapa e um critério; enquanto não passar, o ponto continua HI
 | V6 | Comportamento dos triggers: INVOKER (T1–T4) e trigger sem EXECUTE a disparar | SQL em testes | E | HIPÓTESE forte |
 | V7 | EXECUTE das funções privadas conforme a matriz da 6.2 | `has_function_privilege` (6.3) | A, E, F | **PASS na etapa A** (testes, 18/12/2026); repetir na E e na F |
 | V8 | Separação do Preview (D-G6-4) antes de qualquer push da etapa B | Variáveis da Vercel por ambiente + Preview novo a apontar para `xgslodqvuzpithhmpnwg` | Antes de B | **PASS** (H.11-R, 18/12/2026: `dpl_D3zNXaS8LAgPqfP8Hag5Q8NGry4Y`, `c154725`) |
-| V9 | G1 em produção e histórico de migrações alinhado antes de qualquer alteração em produção | `list_migrations` de produção contra `supabase/migrations/` | Antes de A em produção | Aberta (11.3, 11.5) |
+| V9 | G1 em produção e histórico de migrações alinhado antes de qualquer alteração em produção | `list_migrations` de produção contra `supabase/migrations/` | Antes de A em produção | **Fechada** (AP3 e AP5, 19/12/2026) |
 
 ---
 
