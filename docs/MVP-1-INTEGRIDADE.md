@@ -538,6 +538,55 @@ Desvios e decisões registados na A.1:
 4. **Mensagens:** o SQL formata os valores como `formatarUsd` (`custos.ts`) para manter a paridade. Defeito herdado nos dois lados: uma reserva de $0,500001 aparece como "$0,50, acima do limite de $0,50". Corrigir em SQL e TypeScript na etapa B.
 5. **Triggers (parte de V6):** o trigger de imutabilidade dispara nas escritas de `authenticated`, que não tem USAGE em `privado` nem EXECUTE na função de trigger (critério 7).
 
+#### Etapa A em produção: plano e critérios (AP0), aprovado a 19/12/2026
+
+**Estado: PLANO APROVADO; nenhuma escrita em produção feita.** Aprovação do PO: "Aprovo AP0–AP11 e D-AP-1 a, D-AP-2 b, D-AP-3 a".
+
+**Diagnóstico AP.0 em produção** (`supabase/verificacao/AP0_diagnostico_producao.sql`, só leitura; topo do painel "PRO / vendaflow"; 47 linhas; 19/12/2026):
+
+| Secção | Resultado |
+|---|---|
+| Histórico (`supabase_migrations.schema_migrations`) | 3 registos com versões geradas pelo painel: `20261212133126 criar_produtos`, `20261212143350 criar_ofertas`, `20261212154250 mvp0_execucoes_brain`. Não coincidem com os ficheiros do repositório (`20261212120000`, `20261213090000`, `20261213120000`, `20261213150000` G1, `20261218120000` A, `20261219120000` D, `20261219130000` E) |
+| Tabelas | As 6 existem, todas com RLS; `execucoes_eventos` não existe |
+| Permissões | `anon`: nenhuma; `authenticated`: S/I/U/D e **TRUNCATE**; **`service_role`: S/I/U/D/T nas 6 tabelas** (em testes não tem nenhuma, 6.5) |
+| Políticas | 24 (4 por tabela) |
+| Funções | Esquema `privado` não existe; nenhuma função em `public` |
+| Triggers | Nenhum |
+| `execucoes` | 1 linha `concluida` (teste de ligação do MVP-0), 1 utilizador |
+| Contagens | `auth.users` 1; `produtos`, `ofertas`, `entregaveis`, `preferencias`, `marcas`: 0 |
+
+**Critérios de aceitação (binários):**
+
+| # | Critério |
+|---|---|
+| AP0 | Plano, decisões e critérios registados neste contrato antes de qualquer escrita em produção |
+| AP1 | 11.14: "Automatically expose new tables" desligado na Data API de produção (captura) |
+| AP2 | 11.16: "Leaked password protection" ligado no Auth de produção (captura; Security Advisor sem esse aviso) |
+| AP3 | G1 (`20261213150000_permissoes_authenticated.sql`) em produção: `authenticated` só S/I/U/D (sem TRUNCATE), `anon` sem nada, as mesmas 24 políticas. Com D-AP-1 (a), o `service_role` mantém o acesso atual |
+| AP4 | Depois da G1, a app de produção funciona: login, criar, editar e apagar um produto de teste |
+| AP5 | Histórico alinhado: produção com exatamente os 5 primeiros ficheiros (até `20261218120000`), com as mesmas versões e pela mesma ordem; testes com os 7; D e E assinalados "só testes" neste contrato |
+| AP6 | Migração A aplicada em produção; verificação da A com 0 FAIL e 0 NÃO VERIFICADO |
+| AP7 | A execução antiga continua `concluida`, com `chave_idempotencia` não nula e única; custos inalterados |
+| AP8 | Security Advisor de produção com 0 erros e 0 avisos |
+| AP9 | Teste de ligação real em produção (`main` sem alterações) → `concluida`, cerca de $0,0003, painel igual ao SQL |
+| AP10 | Nenhum push para o `main` neste bloco; reversão da A pronta (`A_integridade_financeira_reversao.sql`) |
+| AP11 | Relatório neste contrato e no `CLAUDE.md`; 11.3, 11.5, 11.14 e 11.16 fechadas |
+
+**Decisões do PO:**
+
+| Decisão | Escolha | Consequência registada |
+|---|---|---|
+| D-AP-1 | (a) Manter as permissões do `service_role` nas tabelas de produção | **Divergência conhecida face aos testes** (onde o `service_role` não tem acesso, 6.5). Na B em produção, o painel lê o gasto global diretamente com a chave secreta, um caminho que o Preview nunca testou (lá cai no recurso B.2a). Rever antes de a B chegar a produção (alinhar ou testar esse caminho) |
+| D-AP-2 | (b) Reparar o histórico com a CLI do Supabase no PC do PO | Credenciais só por `Read-Host -AsSecureString`, nunca no chat nem em ficheiros. Os comandos são ensaiados primeiro na réplica local. Sequência prevista: `supabase migration repair --status reverted 20261212133126 20261212143350 20261212154250` e depois `--status applied` com as versões dos ficheiros. HIPÓTESE a confirmar no ensaio: `repair --status applied` exige os ficheiros locais em `supabase/migrations`. Os testes também precisam de alinhamento |
+| D-AP-3 | (a) Teste de ligação real em produção aprovado | Custo previsto cerca de $0,0003, com a chave de produção que já está na Vercel |
+
+**Ordem prevista:** AP1 → AP2 → AP3 → AP4 → AP5 → AP6 → AP7 → AP8 → AP9 → AP11. Cada passo em produção pede autorização própria e é confirmado pelo topo do painel ("PRO / vendaflow").
+
+**Riscos:**
+1. A verificação da A foi escrita para testes. Antes de a correr em produção, confirmar na réplica local que desfaz todas as escritas e não exige um segundo utilizador (a produção só tem 1).
+2. A G1 retira o TRUNCATE a `authenticated`. A app não o usa (CONFIRMADO no código: só select/insert/update/delete), mas o AP4 prova-o em produção.
+3. A reparação do histórico mexe só em `supabase_migrations.schema_migrations`, não no esquema. Um erro deixa o histórico inconsistente, mas não afeta dados; corrige-se com novo `repair`.
+
 ### B. Adaptação dos serviços
 
 | Item | Conteúdo |
