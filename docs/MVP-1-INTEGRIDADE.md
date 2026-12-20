@@ -963,6 +963,18 @@ Notas:
 
 **EBT1, réplica local, executada a 20/12/2026 (PASS)** em `vf_eb1`, cópia de `vf_ep1` (réplica da produção depois da E-a): verificação antes `PASS=15 FAIL=59` (os 15 são as transições que já existiam e as regressões); migração sem erro; depois `PASS=74 FAIL=0`; nenhuma linha de teste ficou (entregáveis 0, decisões 0, preferências 0, produtos 0, execuções iguais); reversão → `PASS=15 FAIL=59`, EP `PASS=12 FAIL=0` e A com os mesmos 4 FAIL da D; migração aplicada duas vezes seguidas → `PASS=74 FAIL=0`; reversão com uma linha em `falhou` → recusada, nada alterado. `npm run check`: lint, typecheck e 319/319.
 
+**Ensaio E-b no `vendaflow-testes`, executado a 20/12/2026 (EBT2–EBT10 PASS; ensaio concluído):**
+
+| Passo | Evidência | Resultado |
+|---|---|---|
+| 1. Verificação antes | SQL Editor ("vendaflow-testes · FREE"): `PASS=15 FAIL=59`, 75 linhas, sem erros; os FAIL por falta de colunas (`42703`), função (`42883`), tabela (`42P01`) e check de `falhou` (`23514`) | PASS |
+| 2. Migração `20261220120000` | SQL Editor: "Success. No rows returned" (ficheiro inteiro, até `commit;`); provavelmente corrida duas vezes (HIPÓTESE), sem efeito porque é idempotente (EBT1) | PASS |
+| 3. Verificação depois | `PASS=74 FAIL=0`, 75 linhas; EBT2–EBT10 todos PASS, incluindo regressões da E-a e da D e o fluxo financeiro (`concluida`) | PASS |
+| 4. Histórico | CLI 3.7.0: `Repaired migration history: [20261220120000] => applied`; `migration list` com 9 versões iguais em Local e Remote | PASS |
+| 5. Security Advisor | 0 errors, 1 warning (só "Leaked Password Protection Disabled", exceção 11.16), 0 info | PASS |
+
+Notas: (1) o clique em Refresh do Security Advisor não aparece nas capturas; o resultado é coerente com a migração (sem avisos sobre `decisoes_entregaveis`, `decidir_entregavel` nem `privado`). (2) Nenhum código da app mudou; o Preview do `mvp-1` continua a funcionar sem alterações. (3) Próximo passo: plano EBP para a produção (diagnóstico só de leitura, critérios próprios e autorização expressa antes de qualquer escrita).
+
 ### F. Testes de regressão
 
 | Item | Conteúdo |
