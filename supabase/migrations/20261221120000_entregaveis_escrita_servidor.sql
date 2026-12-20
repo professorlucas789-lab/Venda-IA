@@ -18,7 +18,7 @@
 --      A identidade (`p_user_id`) é passada pelo servidor a partir das claims verificadas
 --      (getClaims), como nas funções financeiras; o navegador nunca chega a estas funções.
 --
--- `execucoes.entregavel_id` NÃO tem chave estrangeira (D-1B-9, por aprovar): com `on delete set null`,
+-- `execucoes.entregavel_id` NÃO tem chave estrangeira (D-1B-9 a, aprovada pelo PO a 21/12/2026): com `on delete set null`,
 -- apagar uma oferta apagaria as versões em cascata e tentaria alterar execuções em estado final,
 -- que o trigger `execucoes_imutavel_se_final` recusa (a oferta deixaria de se poder apagar).
 -- A coerência é garantida por `ligar_execucao_entregavel` (mesmo dono, execução ainda aberta).
