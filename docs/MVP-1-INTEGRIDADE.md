@@ -857,7 +857,7 @@ Notas:
 
 #### Resultado do ensaio E-a em testes (19/12/2026)
 
-**Estado: ENSAIO E-a CONCLUÍDO EM TESTES.** ET0–ET9 todos **PASS**. A E-a em produção continua por fazer e mantém todos os pré-requisitos; a E-b continua por fazer (entra com a migração do esquema MVP-1B).
+**Estado: ENSAIO E-a CONCLUÍDO EM TESTES.** ET0–ET9 todos **PASS**. **Atualização (20/12/2026): E-a aplicada em produção (EP0–EP9 PASS; ver "Resultado da etapa E-a em produção").** A E-b continua por fazer (entra com a migração do esquema MVP-1B).
 
 | Passo | O quê | Evidência |
 |---|---|---|
@@ -907,6 +907,29 @@ Notas:
 | EP9 | Relatório aqui e no `CLAUDE.md`; commit local, push com autorização | Sessão |
 
 **EP1, parte da base, executada a 20/12/2026 (PASS)** em `vf_ep1`, cópia de `vf_dp1` (réplica da produção depois da D): diagnóstico `EP2 = PASS` (0 linhas nas 3 tabelas, 0 violações, `atualizado_em` nas 6 tabelas); verificação antes `PASS=5 FAIL=7`; migração sem erro; depois `PASS=12 FAIL=0`; como `service_role`: reservar → iniciar → concluir (`concluida`, `reservada>iniciada>concluida`), falhar com `desconhecido` → `por_reconciliar` → reconciliar (`concluida`), falhar com `nao` → `falhou`; `atualizado_em = now()` nas 3 execuções (desfeito); utilizador: INSERT em `entregaveis` → `permission denied`; `validado_tecnica = true` em `preferencias` → `campo_protegido` (42501); mudança de estado de um produto e tentativa de gravar `atualizado_em = 2000-01-01` → data da base; consulta EP8 → `EP8 = PASS` (desfeito); reversão → `PASS=5 FAIL=7` e `EP2 = PASS`; migração aplicada duas vezes seguidas sem erro → `PASS=12 FAIL=0`. Código: `npm run check` (lint, typecheck, 319/319) e `build` sem erros.
+
+#### Resultado da etapa E-a em produção (20/12/2026)
+
+**Estado: CONCLUÍDA EM PRODUÇÃO.** EP0–EP9 todos **PASS**. Campos de validação protegidos por trigger em `entregaveis`, `preferencias` e `marcas`; `entregaveis` só de leitura para `authenticated`; `atualizado_em` gravado pelo relógio da base nas 6 tabelas. `main` = `mvp-1` = `2e76085` (fast-forward de `bb72846`), publicado em `dpl_65nZ3dxQ1qsPVFDXj4UtUpmjVeZU`.
+
+| Critério | Resultado | Evidência |
+|---|---|---|
+| EP0 | PASS | Plano, scripts EP e `console.warn` com teste (commit `2e76085`); `npm run check` 319/319; `build` sem erros |
+| EP1 | PASS | Réplica `vf_ep1` (ver acima). Preview do `mvp-1` (`dpl_9iCd9WJeUoSJBSWqmBphC4Yp83Lf`, testes): "Teste EP1" criado, editado, com estado mudado e apagado; Assistente carrega; logs com 1 `warn` e 0 erros |
+| EP2 | PASS | Produção: 0 linhas em `entregaveis`, `preferencias` e `marcas`; 0 violações; 6 tabelas com `atualizado_em`; triggers=0, colunas=0; `EP2 = PASS` |
+| EP3 | PASS | Migração: "Success. No rows returned"; verificação `PASS=12 FAIL=0` |
+| EP4 | PASS | `repair --status applied 20261219130000`; `migration list`: 8 versões iguais em Local e Remote |
+| EP5 | PASS | Security Advisor da produção: 0 erros, 0 avisos, 0 sugestões. Limite: as capturas não mostram o clique em Refresh |
+| EP6 | PASS | Com o código antigo e a base migrada. Site: "Ligação OK", $0,0003. SQL: EXEC 5 (2026-12-20 12:45 Luanda) `concluida`, `tokens_reportados`, 30+9, 0.000300; eventos `reservada>iniciada>concluida`; ABERTAS 0; SOMAS `hoje=0.0012 mes=0.0015` = painel; `EP6 = PASS` |
+| EP7 | PASS | `main` `bb72846..2e76085` (fast-forward); `dpl_65nZ3dxQ1qsPVFDXj4UtUpmjVeZU` READY com o alias `vendaflow-ten.vercel.app`; `/api/health` 200, `/api/ia/estado` 401, POST `/api/ia/teste-ligacao` 401, `/login` 200; JS de `/login`: `dfox…` 1, `xgslo…` 0 |
+| EP8 | PASS | "Teste EP8" criado (12:54:12), estado mudado pelo seletor da ficha para `escalar` (13:01:38, hora da base); `EP8 = PASS`; produto apagado (lista vazia). Logs da nova publicação: 0 erros; 1 `warn` em `GET /assistente` ("gasto global indisponível… permission denied for table execucoes") |
+| EP9 | PASS | Este relatório e `CLAUDE.md` |
+
+Notas:
+1. **Mudança de estado pelo formulário de edição:** antes da mudança pelo seletor, o PO pôs o produto em "Aprovado" (captura do ecrã "Editar produto"). A última mudança (`escalar`) foi feita pelo seletor da ficha, o caminho alterado (`mudarEstado`); o SQL mediu essa.
+2. **Região:** a Vercel indica `dub1` na publicação, mas o registo de `GET /assistente` mostra `region=cpt1` (como no DP7). Fica no backlog (manutenção); sem impacto funcional observado.
+3. **Reversão:** código: promover de novo `dpl_C8Vd9qSZkVrudanZfw1YpbTfrzcw`; base: `E_validacoes_protegidas_reversao.sql` e `migration repair --status reverted 20261219130000`. Reverter a base com o código novo publicado deixa a data do produto parada ao mudar o estado: reverter primeiro o código.
+4. **Próximo:** E-b (`decidir_entregavel`) com a migração do esquema MVP-1B; F (regressão) depois da E-b.
 
 ### F. Testes de regressão
 
