@@ -778,6 +778,26 @@ Notas:
 1. **Preview sem chave Anthropic:** a partir da próxima publicação do `mvp-1`, o passo 1 do Assistente mostra "chave em falta" e o teste de ligação não chega à base. Um novo teste real em Preview exige uma chave de testes nova (workspace `vendaflow-testes`, limite $5/mês).
 2. **Consumo da organização Anthropic sem relação com o VendaFlow:** durante o D.2 o saldo desceu de US$ 13,37 para US$ 13,24, com a chave do VendaFlow a US$ 0,00. Fica no backlog já registado (chave que consome Haiku e Sonnet).
 
+#### Etapa D em produção: plano e critérios (DP0), aprovado a 20/12/2026
+
+- **Âmbito:** aplicar `supabase/migrations/20261219120000_execucoes_so_leitura.sql` no projeto de produção (`dfoxwpntwqrhnlppjzjp`). O `main` não muda: o código em produção (`bb72846`) já não escreve diretamente em `execucoes` (BP1). Não há publicação na Vercel.
+- **Decisões do PO:** D-DP-1 a (teste de ligação real em produção depois da migração, ~$0,0003); D-DP-2 a (sem testes de escrita em produção; verificação só pelo catálogo, porque a recusa `42501` decorre da falta de privilégio e foi provada em testes, DT2).
+- **Ficheiros:** verificação só de leitura `supabase/verificacao/DP_execucoes_so_leitura_producao.sql` (11 verificações, linha RESUMO); consulta do teste real `supabase/verificacao/DP6_teste_ligacao_producao.sql`; reversão `supabase/verificacao/D_execucoes_so_leitura_reversao.sql` (a mesma do ensaio), seguida de `migration repair --status reverted 20261219120000`.
+
+| Critério | O que se verifica | Onde |
+|---|---|---|
+| DP0 | Esta secção e os scripts DP; commit e push só com autorização | Sessão |
+| DP1 | Ensaio numa cópia local da produção: antes `PASS=8 FAIL=3`; migração; depois `PASS=11 FAIL=0`; reversão volta a `PASS=8 FAIL=3`; migração repetida sem erro; funções continuam a gravar como `service_role`; INSERT/UPDATE do dono → `42501` | Réplica local |
+| DP2 | Script DP **antes** da migração: `PASS=8 FAIL=3`, FAIL só nas linhas 2, 4 e 5 | SQL Editor da produção (leitura) |
+| DP3 | Migração aplicada ("Success") e script DP: `PASS=11 FAIL=0` | SQL Editor da produção (escrita autorizada à parte) |
+| DP4 | `migration repair --status applied 20261219120000`; `migration list`: 7 versões iguais em Local e Remote, só a E (`20261219130000`) em Local | PowerShell do PO |
+| DP5 | Security Advisor da produção 0/0/0 | Painel |
+| DP6 | Teste de ligação real: `DP6 = PASS` (4 execuções, nova `concluida`, `tokens_reportados`, eventos `reservada>iniciada>concluida`, 0 abertas) e painel = SQL | Produção e SQL Editor |
+| DP7 | Logs de produção sem erros em `/api/ia/*` (o aviso "gasto global indisponível" é o esperado da B.2a) | Vercel |
+| DP8 | Relatório nesta secção e no `CLAUDE.md`; commit local, push com autorização | Sessão |
+
+**DP1 executado a 20/12/2026 (PASS)** na base `vf_dp1`, cópia de `vf_bp2` (réplica da produção com a B aplicada): antes `PASS=8 FAIL=3` (linha 2 `S=1 IUD=3`, linha 4 `4 [DELETE,INSERT,SELECT,UPDATE]`, linha 5 `24`); depois da migração `PASS=11 FAIL=0`; reversão → `PASS=8 FAIL=3`; migração aplicada duas vezes seguidas sem erro → `PASS=11 FAIL=0`; `reservar_execucao` como `service_role` grava (desfeito); INSERT e UPDATE como `authenticated` → `permission denied for table execucoes`; SELECT do dono continua a funcionar.
+
 ### E. Proteção das validações e `atualizado_em`
 
 | Item | Conteúdo |
