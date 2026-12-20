@@ -1,0 +1,180 @@
+# MVP-1B — Plano e critérios (geração de textos com IA)
+
+VendaFlow AI · 20/12/2026 · Estado: **POR APROVAR** (plano 1B0–1B8 e decisões D-1B-1 a D-1B-8)
+
+> Hierarquia: [`PRD-V2.md`](PRD-V2.md) → [`MVP-1A-CONTRATO.md`](MVP-1A-CONTRATO.md) (aprovado a 18/12/2026) → [`MVP-1-INTEGRIDADE.md`](MVP-1-INTEGRIDADE.md) (A, B, C, D, E-a, E-b concluídas) → este plano → código.
+> Este plano **não implementa nada**. Cada etapa precisa de autorização própria; cada push e cada escrita numa base precisam de autorização própria.
+
+---
+
+## 1. Ponto de partida (CONFIRMADO no repositório a 20/12/2026)
+
+| Item | Estado |
+|---|---|
+| Esquema de `entregaveis` (E-b) | Em testes e em produção: `grupo_id`, `motivo_versao`, contexto AO/pt-AO/AOA, `chave_idempotencia`, `contexto_geracao`, estado `falhou`, trigger de transições, uma geração em curso por oferta |
+| Decisões do utilizador | `public.decidir_entregavel` (aprovar · corrigir · rejeitar, com "lembrar") e `decisoes_entregaveis` imutável, nos dois projetos |
+| Escrita em `entregaveis` pela app | **Não existe.** `authenticated` só lê (E-a); `service_role` não tem CRUD (6.5) |
+| Funções financeiras | `reservar`, `iniciar`, `concluir`, `falhar`, `reconciliar` (só `service_role`), usadas pelo teste de ligação |
+| `execucoes.entregavel_id` | **Não existe** (D-EB-2 a: entra no MVP-1B) |
+| Chave Anthropic | Só em Production. Preview sem chave (apagada na etapa D) |
+| SDK | `@anthropic-ai/sdk` 1.20.0 (fixado) |
+| Ramos | `main` = `2e76085` (produção); `mvp-1` = `2ed8383` |
+
+**Consequência:** a geração precisa de **funções de escrita no servidor** (SQL `security definer`, só `service_role`, identidade passada pelo servidor a partir de `getClaims`, como as financeiras — D-G6-1). O navegador nunca escreve conteúdo, parecer nem estado técnico.
+
+---
+
+## 2. Âmbito
+
+**Dentro (contrato MVP-1A):**
+1. Copywriter de Oferta + Copywriter de Conversa numa só chamada (D-1A-1): 3–5 headlines, anúncio curto e longo, mensagem de WhatsApp, 3–8 objeções.
+2. Revisor em duas camadas (D-1A-2): regras grátis (`politicas-meta.ts`, palavras proibidas da marca, preços) e IA (`effort: "low"`).
+3. Analista Financeiro = verificação financeira **determinística** (6.1), com as funções puras atuais, sem IA (D-1B-2).
+4. Funções de escrita do servidor e `execucoes.entregavel_id` (D-EB-1 a, D-EB-2 a).
+5. Interface na ficha da oferta: resumo com custo, botão Gerar, progresso, Interromper, três decisões, histórico de versões, Copiar e `wa.me`.
+6. `IA_MODO=simulado` para testes (recusado em produção).
+7. Correção do texto do `CLAUDE.md` sobre avisos e bloqueios (contrato 0.1, risco 11.10), **sem mudar a regra**.
+
+**Fora:** proposta de oferta por IA (D-1B-1), publicação, WhatsApp automático, imagens, gestão de marcas, Arquiteto, validação comercial, multi-país (contrato 12).
+
+---
+
+## 3. Etapas e critérios de aceitação (binários)
+
+### 1B0 — Pré-requisitos do PO (fora do código)
+
+| # | Critério | Evidência |
+|---|---|---|
+| 1B0.1 | Na consola da Anthropic existe uma chave **só para testes**, num workspace com limite de gasto próprio (≤ $5/mês) | Captura do workspace com o limite (sem a chave) |
+| 1B0.2 | `ANTHROPIC_API_KEY` de **Preview** = chave de testes (Sensitive); Production inalterada | Metadados da Vercel (sem valores) |
+| 1B0.3 | (D-1B-3) Workspace "vendaflow" com limite de $30/mês e chave própria para Production | Captura do limite; troca da chave em Production feita pelo PO |
+
+A disponibilidade de limites por workspace na conta está **NÃO VERIFICADA**: confirmar na consola. Se não existir, a alternativa é a da secção 9.3 do contrato (segunda chave; o travão real continua a ser o saldo pré-pago sem recarga automática).
+
+### 1B1 — Migração de escrita (SQL)
+
+Migração `20261221120000_entregaveis_escrita_servidor.sql`, só aditiva:
+- `execucoes.entregavel_id uuid null references entregaveis on delete set null` + índice;
+- em `privado` (DEFINER, `search_path = ''`, `lock_timeout`), com entradas em `public` (INVOKER), **EXECUTE só para `service_role`**:
+  - `criar_versao_entregavel(user_id, oferta_id, chave, motivo, grupo_id?, contexto_geracao)` → idempotente por chave; verifica dono e **coerência produto/oferta** (D-1B-6); nasce em `rascunho`;
+  - `ligar_execucao_entregavel(user_id, execucao_id, entregavel_id)` (D-1B-4);
+  - `gravar_conteudo_entregavel(user_id, id, conteudo)` → `rascunho` → `em_revisao`;
+  - `gravar_parecer_entregavel(user_id, id, parecer)` → `aguarda_aprovacao` (com `validado_tecnica = true`) ou `corrigir`;
+  - `marcar_falha_entregavel(user_id, id, motivo)` → `falhou`.
+- Sem alterar `reservar`/`iniciar`/`concluir`/`falhar`, `decidir_entregavel` nem as políticas.
+
+| # | Critério | Evidência |
+|---|---|---|
+| 1B1.1 | Réplica local: verificação de comportamento com PASS em todas as linhas (escritas sempre desfeitas) | Saída do script `EBW_*` |
+| 1B1.2 | Regressão na réplica: EB 74/0, EP 12/0, paridade C 29/29 | Saídas |
+| 1B1.3 | `vendaflow-testes`: antes com FAIL nas linhas novas, migração sem erro, depois 0 FAIL | Capturas do SQL Editor |
+| 1B1.4 | Histórico de migrações: 10 versões iguais em Local e Remote (testes) | Saída do `migration list` |
+| 1B1.5 | Security Advisor de testes: só a exceção 11.16 | Captura |
+| 1B1.6 | `authenticated` e `anon` sem EXECUTE nas funções novas; `service_role` sem CRUD nas tabelas | Linha da verificação |
+
+### 1B2 — Lógica pura (TypeScript, sem rede)
+
+Módulos novos em `src/lib/ia/copy/`: esquema JSON e validador de `ConteudoCopy` e `ParecerRevisor`, Revisor camada 1, contexto de mercado (`CONTEXTO_PADRAO`), modelos de instruções, estimativa e reserva da geração.
+
+| # | Critério | Evidência |
+|---|---|---|
+| 1B2.1 | T1 e T2 (validador): casos válidos aceites; incompleto, vazio, longo, JSON inválido, `max_tokens`, `refusal` → falha com motivo em português | `vitest` |
+| 1B2.2 | T4 (camada 1): termo de risco, palavra proibida e preço divergente reprovam; texto limpo passa | `vitest` |
+| 1B2.3 | T12: contexto diferente de AO/pt-AO/AOA recusado com "Por agora só Angola (pt-AO, Kz)."; valores formatados com `Intl.NumberFormat(idioma, moeda)` | `vitest` |
+| 1B2.4 | Reserva da geração (Copywriter + Revisor) ≤ $0,50, calculada com o preço conservador; testes de fronteira | `vitest` |
+| 1B2.5 | Nenhum agente escreve "Angola", "Kz" ou "português" fora do módulo de configuração | `grep` documentado |
+| 1B2.6 | Os parâmetros da API usados (`output_config.format`, `effort`, `fallbacks`) existem no SDK 1.20.0 | Leitura dos tipos do SDK em `node_modules` + typecheck |
+
+### 1B3 — Rotas do servidor
+
+`POST /api/ia/copy`, `POST /api/entregaveis/[id]/decisao`, `GET /api/entregaveis?ofertaId=`; `maxDuration = 120`; Interromper (`falhou` "interrompido pelo utilizador", custo registado).
+
+Fluxo (contrato 7, com as funções da 1B1): verificação financeira → `criar_versao` → `reservar` Copywriter **e** Revisor antes da 1.ª chamada → ligar → IA → validar → `gravar_conteudo` → Revisor → `gravar_parecer`. Qualquer erro → `falhar` a execução e `marcar_falha` a versão. Corrigir = `decidir_entregavel` (sessão) + nova versão `correcao` num só clique.
+
+| # | Critério | Evidência |
+|---|---|---|
+| 1B3.1 | Sem sessão → 401 e 0 chamadas (proxy) | `vitest`/browser |
+| 1B3.2 | T3: margem ≤ 0 → 422, 0 execuções, 0 entregáveis, $0; avisos não bloqueiam | Integração (IA simulada) |
+| 1B3.3 | T9: mesma chave → 1 geração; 2.ª chave na mesma oferta → 409; limite diário → bloqueio, nunca gasto acima do limite | Integração |
+| 1B3.4 | T2 integrado: resposta inválida → versão `falhou`, execução `falhou` com custo efetivo registado | Integração |
+| 1B3.5 | T11: sem "lembrar" 0 preferências; com "lembrar" 1, `origem = 'correcao'` | Integração |
+| 1B3.6 | `IA_MODO=simulado` recusado quando `VERCEL_ENV === "production"` | `vitest` |
+| 1B3.7 | A rota nunca escreve diretamente em tabelas: só RPC às funções (grep + revisão) | `grep` documentado |
+| 1B3.8 | A chave da Anthropic e a chave secreta do Supabase ausentes de `.next/static` | Verificação do build |
+
+### 1B4 — Interface
+
+| # | Critério | Evidência |
+|---|---|---|
+| 1B4.1 | T13: a 375 px, um botão "Gerar textos (≈ $X)", resumo com máximo autorizado e avisos, sem scroll horizontal | Playwright |
+| 1B4.2 | T5: Aprovar só visível em `aguarda_aprovacao`; rejeitar sem motivo recusado; finais sem botões | Playwright (simulado) |
+| 1B4.3 | Mensagem do limite de correções: "Já usou as 3 correções. Aprove ou rejeite esta versão." | Playwright |
+| 1B4.4 | T10: textos por modelos (5A) iguais; testes de `copy.ts` sem alterações | `vitest` + Playwright |
+| 1B4.5 | Erros com ação em português, nunca em silêncio | Playwright |
+
+### 1B5 — Qualidade (definição de pronto)
+
+| # | Critério | Evidência |
+|---|---|---|
+| 1B5.1 | `npm run check` e `npm run build` sem erros (nesta sessão, não no PC do PO) | Saídas |
+| 1B5.2 | Todos os testes unitários anteriores passam (número registado antes e depois) | `vitest` |
+| 1B5.3 | T8 (isolamento): outro utilizador e anónimo sem acesso, na réplica e em testes | Script SQL |
+
+### 1B6 — Preview (testes)
+
+| # | Critério | Evidência |
+|---|---|---|
+| 1B6.1 | Preview do `mvp-1` READY, com sessão, em modo simulado: fluxo completo gerar → rever → aprovar/corrigir/rejeitar | Capturas + SQL |
+| 1B6.2 | 1 a 2 gerações reais com a chave de testes, total ≤ $0,20 | Painel + SQL |
+| 1B6.3 | Painel = SQL (hoje e mês); 0 reservas abertas; eventos `reservada>iniciada>concluida` em cada execução | Script SQL |
+| 1B6.4 | Custo efetivo por geração medido e comparado com a meta de $0,10 (objetivo, não bloqueio) | Relatório |
+| 1B6.5 | Logs do Preview sem erros novos | MCP da Vercel |
+
+### 1B7 — Produção
+
+| # | Critério | Evidência |
+|---|---|---|
+| 1B7.1 | Diagnóstico só de leitura: E-b presente, 1B1 ausente, histórico com 9 versões | Script `1B7_diagnostico` |
+| 1B7.2 | Migração 1B1 (autorizada à parte): antes/depois com 0 FAIL depois | Capturas |
+| 1B7.3 | Repair: 10 versões iguais; Security Advisor 0/0/0 | Saídas |
+| 1B7.4 | Push do `mvp-1` para o `main` (autorizado à parte); publicação READY | Vercel |
+| 1B7.5 | 1 geração real em produção: estados certos, painel = SQL, 0 reservas abertas | Capturas + SQL |
+| 1B7.6 | Logs de produção: só o `warn` esperado | MCP da Vercel |
+
+### 1B8 — Relatório
+
+Contrato e `CLAUDE.md` atualizados (roadmap, "Onde está cada coisa", correção 0.1); custos medidos; backlog revisto.
+
+---
+
+## 4. Decisões em aberto (com recomendação)
+
+| # | Decisão | Opções | Recomendação | Porquê |
+|---|---|---|---|---|
+| D-1B-1 | Proposta de oferta por IA (sugestão do PO de 19/12: promessa, público, provas, restrições) | a) MVP-1C, logo a seguir, com a mesma infraestrutura · b) dentro do MVP-1B | **a** | O contrato aprovado só define `ConteudoCopy`. Um segundo esquema e um segundo agente duplicam testes e risco no primeiro bloco com escrita real |
+| D-1B-2 | Analista Financeiro | a) determinístico (6.1), sem IA · b) com IA | **a** | As regras de margem e CPA já são funções puras testadas; IA aqui só acrescenta custo e erro |
+| D-1B-3 | Chave de Production | a) mover para um workspace "vendaflow" com $30/mês · b) manter a atual | **a**, se a consola permitir | Fecha a 11.7 (limite próprio do VendaFlow) antes da 1.ª geração real em produção |
+| D-1B-4 | Ligar execução a entregável | a) função nova `ligar_execucao_entregavel` · b) novo parâmetro em `reservar` | **a** | Não toca na função financeira auditada (C, paridade). Se a ligação falhar, o custo continua contado; só o vínculo fica em falta |
+| D-1B-5 | Ordem em produção | a) migração 1B1 primeiro, push do código no fim · b) tudo junto | **a** | Mesmo padrão das etapas A–E-b: a base aceita o código antes de ele existir |
+| D-1B-6 | Coerência produto/oferta (11.6) | a) verificar em `criar_versao` · b) deixar como está | **a** | Impede um entregável ligado a uma oferta de outro produto |
+| D-1B-7 | Teste real antes do merge | a) Preview com chave de testes (precisa da 1B0) · b) só simulado + 1 geração em produção | **a** | D-1A-12 já aprovou; evita que a 1.ª geração real seja em produção |
+| D-1B-8 | `entregaveis.execucao_id` (MVP-0, sem uso) | a) deixar · b) remover | **a** | Remover é destrutivo e não traz benefício agora; registar no backlog |
+
+---
+
+## 5. Riscos novos (HIPÓTESE até medir)
+
+| Risco | Impacto | Mitigação |
+|---|---|---|
+| O Opus 5.5 **pensa sempre** (o raciocínio não se desliga) e os tokens de raciocínio contam para `max_tokens`. Com 5000 tokens, a resposta pode ser cortada (`max_tokens`) | Gerações `falhou` e custo sem resultado | `effort: "medium"` no Copywriter e `"low"` no Revisor; medir na 1B6; ajustar `max_tokens` sem passar a reserva de $0,50 |
+| Reserva com `max_tokens` maior pode passar $0,50 | Bloqueio da geração | Fórmula testada na 1B2.4; se não couber, reduzir tamanhos ou separar a revisão |
+| Tempo de resposta acima de 120 s | Função cortada pela Vercel; reserva fica aberta até expirar (10 min) | Medir na 1B6; o `reconciliar` fecha a reserva; Interromper disponível |
+| Workspaces com limite próprio indisponíveis na conta | 1B0.1/1B0.3 não cumpridos | Alternativa 9.3 (segunda chave + saldo pré-pago); marcar NÃO CUMPRIDO, sem bloquear o código |
+
+---
+
+## 6. Percurso e autorizações
+
+Réplica local → `vendaflow-testes` → Preview → produção. Autorizações separadas: (1) aprovação deste plano; (2) cada push; (3) cada migração em testes e em produção; (4) cada teste real com custo; (5) o push para o `main`.
+
+Próximo passo depois da aprovação: **1B1 na réplica local** (sem escrita em bases remotas) e, em paralelo, a 1B0 pelo PO.
