@@ -975,6 +975,30 @@ Notas:
 
 Notas: (1) o clique em Refresh do Security Advisor não aparece nas capturas; o resultado é coerente com a migração (sem avisos sobre `decisoes_entregaveis`, `decidir_entregavel` nem `privado`). (2) Nenhum código da app mudou; o Preview do `mvp-1` continua a funcionar sem alterações. (3) Próximo passo: plano EBP para a produção (diagnóstico só de leitura, critérios próprios e autorização expressa antes de qualquer escrita).
 
+#### Etapa E-b em produção: plano e critérios (EBP0), por aprovar
+
+- **O quê:** aplicar na produção (`vendaflow`, `dfoxwpntwqrhnlppjzjp`) a mesma migração `20261220120000_entregaveis_versoes_decisoes.sql`, sem mudanças, já provada na réplica local (EBT1) e no `vendaflow-testes` (EBT2–EBT10, 74/0).
+- **Sem código novo:** nenhum ficheiro de `src/` muda. A app ainda não escreve em `entregaveis` nem chama `decidir_entregavel` (isso entra com a geração do MVP-1B). Por isso não há push para o `main` (**D-EBP-1 a**, recomendada; a alternativa b seria avançar o `main` para o `mvp-1` só para alinhar o repositório, com uma publicação de produção sem efeito na app).
+- **Sem testes de escrita em produção (D-DP-2 a, mantida):** a verificação é só de catálogo. O comportamento já foi provado em testes.
+- **Reversão:** `EB_entregaveis_decisoes_reversao.sql` + `migration repair --status reverted 20261220120000`. Recusa-se a correr se já houver decisões, entregáveis em `falhou` ou versões além da 1.ª, ou seja, só serve enquanto a funcionalidade não for usada.
+- **Ficheiros (só leitura):**
+  - `supabase/verificacao/EBP2_diagnostico_producao.sql`: ponto de partida (E-a aplicada, E-b não, histórico com 8 versões até `20261219140000`) e dados que fariam a migração falhar (versão diferente de 1, duas gerações em curso na mesma oferta, estado inválido). Esperado `EBP2 = PASS`; depois da migração dá FAIL por desenho;
+  - `supabase/verificacao/EBP_entregaveis_decisoes_producao.sql`: 18 verificações de catálogo (esquema, restrições, índices, triggers, funções, EXECUTE e `USAGE`, RLS, privilégios e políticas de `decisoes_entregaveis`, chaves estrangeiras e regressões da A, B, D e E-a). Antes `PASS=8 FAIL=10`, depois `PASS=18 FAIL=0`;
+  - `supabase/verificacao/EBP6_teste_ligacao_producao.sql`: teste de ligação real depois da migração (6 execuções; a nova `concluida`). Esperado `EBP6 = PASS`.
+- **Ensaio dos scripts na réplica (20/12/2026, `vf_ebp`, cópia de `vf_ep1` com o histórico de 8 versões):** EBP2 `PASS` antes; EBP `PASS=8 FAIL=10` antes; migração sem erro; EBP `PASS=18 FAIL=0` depois; EB (comportamento) `PASS=74 FAIL=0`; EP `PASS=12 FAIL=0`; EBP2 `FAIL` depois (por desenho).
+
+| Critério | O que se verifica | Onde |
+|---|---|---|
+| EBP0 | Esta secção e os 3 scripts EBP, ensaiados na réplica; commit local; push do `mvp-1` com autorização | Sessão |
+| EBP1 | Diagnóstico em produção: `EBP2 = PASS` (0 violações, E-a aplicada, E-b ausente, 8 versões). Com FAIL, parar | SQL Editor (leitura) |
+| EBP2 | Verificação antes `PASS=8 FAIL=10`; migração ("Success", **autorização própria**); verificação depois `PASS=18 FAIL=0` | SQL Editor |
+| EBP3 | `repair --status applied 20261220120000`: 9 versões iguais em Local e Remote | PowerShell em `C:\vf\Venda-IA` |
+| EBP4 | Security Advisor da produção 0/0/0, com o Refresh visível na captura | Painel |
+| EBP5 | Teste de ligação real: "Ligação OK"; `EBP6 = PASS`; painel = SQL (hoje e mês) | Site e SQL Editor |
+| EBP6 | Logs da produção sem erros novos depois do teste (o `warn` do gasto global é esperado) | Vercel |
+| EBP7 | Relatório aqui e no `CLAUDE.md`; commit local; push do `mvp-1` com autorização | Sessão |
+
+
 ### F. Testes de regressão
 
 | Item | Conteúdo |
