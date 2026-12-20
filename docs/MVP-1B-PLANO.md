@@ -265,3 +265,14 @@ O que mudou:
 - Componentes: `src/components/ia/painel-textos-ia.tsx` (apresentação) e `textos-ia.tsx` (pedidos HTTP, uma chave por clique, atualização a cada 4 s enquanto há uma geração em curso, Interromper).
 
 **Etapa 1B4 concluída no código.** As partes marcadas NÃO VERIFICADO correm no browser real na 1B6. Decisão a tomar antes da 1B6 (HIPÓTESE): o `e2e/textos-ia.spec.ts` precisa de `IA_MODO=simulado` no ambiente testado. Como a geração simulada também usa as funções da base (precisa da `SUPABASE_SECRET_KEY` de testes), só pode correr no Preview, antes do teste real com a chave da 1B0, ou numa publicação do Preview separada.
+
+## 11. Resultado da etapa 1B5 (21/12/2026)
+
+| Critério | Resultado | Evidência |
+|---|---|---|
+| 1B5.1 `npm run check` e `npm run build` sem erros (nesta sessão) | **PASS** | Lint e typecheck sem erros; 536 testes (32 ficheiros); build sem erros com as 4 rotas novas; 0 ficheiros de `.next/static` com `SUPABASE_SECRET_KEY`, `sk-ant-` ou `IA_MODO`; `next-env.d.ts` reposto |
+| 1B5.2 Testes anteriores passam (número antes e depois) | **PASS** | Antes do MVP-1B (commit `a1a3a6e`, 1B1): **319 testes** em 19 ficheiros, medidos numa cópia desse commit. Depois: **536** em 32 ficheiros (+217). `git diff --diff-filter=MD a1a3a6e HEAD` nos ficheiros de teste: **0 alterados ou apagados**, por isso os 319 correm sem mudanças e passam |
+| 1B5.3 T8 (isolamento) na réplica | **PASS** | `supabase/verificacao/1B5_T8_isolamento_verificacao.sql` na réplica `vf_1b1`: **PASS=25 FAIL=0**. O dono A lê a versão, a decisão, as 2 execuções ligadas, a preferência do "lembrar" e a oferta (controlo). O utilizador B (só um id nas claims, sem criar utilizadores) lê 0 linhas e o anónimo recebe `42501` nas 5. As escritas diretas de B são recusadas (`42501`) ou não têm efeito (0 linhas). B a decidir sobre a versão de A → `P0002` e estado intacto. O anónimo não executa `decidir_entregavel` e B não executa `criar_versao_entregavel` nem `marcar_falha_entregavel` (`42501`). Nenhuma linha de teste ficou |
+| 1B5.3 T8 no `vendaflow-testes` | **NÃO VERIFICADO** | O mesmo script, no SQL Editor de testes, pelo PO (escritas sempre desfeitas; precisa de autorização). Esperado: `PASS=25 FAIL=0` |
+
+Revisão da definição de pronto: 0 `TODO`/`FIXME`/`console.log` nos ficheiros novos; 0 exportações sem uso (todas as exportações novas são usadas noutro ficheiro ou no próprio).
