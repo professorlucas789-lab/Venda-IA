@@ -975,7 +975,7 @@ Notas:
 
 Notas: (1) o clique em Refresh do Security Advisor não aparece nas capturas; o resultado é coerente com a migração (sem avisos sobre `decisoes_entregaveis`, `decidir_entregavel` nem `privado`). (2) Nenhum código da app mudou; o Preview do `mvp-1` continua a funcionar sem alterações. (3) Próximo passo: plano EBP para a produção (diagnóstico só de leitura, critérios próprios e autorização expressa antes de qualquer escrita).
 
-#### Etapa E-b em produção: plano e critérios (EBP0), por aprovar
+#### Etapa E-b em produção: plano e critérios (EBP0), aprovado a 20/12/2026 (com D-EBP-1 a)
 
 - **O quê:** aplicar na produção (`vendaflow`, `dfoxwpntwqrhnlppjzjp`) a mesma migração `20261220120000_entregaveis_versoes_decisoes.sql`, sem mudanças, já provada na réplica local (EBT1) e no `vendaflow-testes` (EBT2–EBT10, 74/0).
 - **Sem código novo:** nenhum ficheiro de `src/` muda. A app ainda não escreve em `entregaveis` nem chama `decidir_entregavel` (isso entra com a geração do MVP-1B). Por isso não há push para o `main` (**D-EBP-1 a**, recomendada; a alternativa b seria avançar o `main` para o `mvp-1` só para alinhar o repositório, com uma publicação de produção sem efeito na app).
