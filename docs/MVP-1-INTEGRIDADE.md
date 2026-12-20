@@ -734,7 +734,7 @@ Desvios e notas:
 
 | Item | Conteúdo |
 |---|---|
-| Pré-requisitos | C com todos os critérios PASS **em testes**; G1 em produção e histórico de migrações alinhado (11.3, 11.5); B publicada em produção (depois de A aplicada em produção) e um teste de ligação real em produção concluído pelo caminho novo. **Todos cumpridos a 20/12/2026** (etapa B em produção, BP7) |
+| Pré-requisitos | C com todos os critérios PASS **em testes**; G1 em produção e histórico de migrações alinhado (11.3, 11.5); B publicada em produção (depois de A aplicada em produção) e um teste de ligação real em produção concluído pelo caminho novo. **Todos cumpridos a 20/12/2026** (etapa B em produção, BP7). **D aplicada em produção a 20/12/2026 (DP0–DP8 PASS)** |
 | Ficheiros | `supabase/migrations/…_execucoes_so_leitura.sql` (novo) |
 | Conteúdo | `revoke insert, update, delete on public.execucoes from authenticated`; remover as políticas de INSERT, UPDATE e DELETE de `execucoes` (SELECT mantém-se) |
 | Critérios | (1) o dono, com a sua sessão, recebe `42501` em INSERT/UPDATE/DELETE; (2) SELECT funciona e o painel mostra os mesmos valores; (3) o teste de ligação funciona; (4) repetir G.3 adaptada (acesso cruzado continua 0; o próprio dono já não escreve); (5) Security Advisor 0 alertas |
@@ -797,6 +797,27 @@ Notas:
 | DP8 | Relatório nesta secção e no `CLAUDE.md`; commit local, push com autorização | Sessão |
 
 **DP1 executado a 20/12/2026 (PASS)** na base `vf_dp1`, cópia de `vf_bp2` (réplica da produção com a B aplicada): antes `PASS=8 FAIL=3` (linha 2 `S=1 IUD=3`, linha 4 `4 [DELETE,INSERT,SELECT,UPDATE]`, linha 5 `24`); depois da migração `PASS=11 FAIL=0`; reversão → `PASS=8 FAIL=3`; migração aplicada duas vezes seguidas sem erro → `PASS=11 FAIL=0`; `reservar_execucao` como `service_role` grava (desfeito); INSERT e UPDATE como `authenticated` → `permission denied for table execucoes`; SELECT do dono continua a funcionar.
+
+#### Resultado da etapa D em produção (20/12/2026)
+
+**Estado: CONCLUÍDA EM PRODUÇÃO.** DP0–DP8 todos **PASS**. `execucoes` é só de leitura para `authenticated` em produção; só as funções financeiras (`privado`, SECURITY DEFINER, chamadas pelo servidor com a chave secreta) gravam. `main` não tocado (`bb72846`), sem publicação.
+
+| Critério | Resultado | Evidência |
+|---|---|---|
+| DP0 | PASS | Plano, `DP_execucoes_so_leitura_producao.sql` e `DP6_teste_ligacao_producao.sql` (commit `05add33`) |
+| DP1 | PASS | Réplica local `vf_dp1`: antes 8/3, depois 11/0, reversão 8/3, migração repetida sem erro, funções gravam, escrita direta → `42501` |
+| DP2 | PASS | Produção antes da migração: 8 PASS, 3 FAIL nas linhas 2 (`S=1 IUD=3`), 4 (`4 [DELETE,INSERT,SELECT,UPDATE]`) e 5 (`24`). O RESUMO apareceu cortado no ecrã; contagem feita pelas 11 linhas |
+| DP3 | PASS | Migração: "Success. No rows returned"; verificação `PASS=11 FAIL=0` (`S=1 IUD=0`, `1 [SELECT]`, `21`) |
+| DP4 | PASS | `repair --status applied 20261219120000`; `migration list`: 7 versões iguais em Local e Remote, só `20261219130000` (E) em Local. A primeira tentativa falhou sem alterar nada (bloco sem `Set-Location C:\vf\Venda-IA`; a CLI não encontrou a pasta de migrações) |
+| DP5 | PASS | Security Advisor da produção: 0 erros, 0 avisos, 0 sugestões. Limite: as capturas não mostram se o Refresh foi carregado depois da migração; a migração só retira privilégios |
+| DP6 | PASS | Site: "Ligação OK", $0,0003; painel hoje $0,0009, mês $0,0012. SQL: EXEC 4 (2026-12-20 12:11 Luanda) `concluida`, `tokens_reportados`, 30+9, 0.000300; eventos `reservada>iniciada>concluida`; ABERTAS 0; SOMAS `hoje=0.0009 mes=0.0012` = painel; `DP6 = PASS` |
+| DP7 | PASS | Logs de produção (2 h, `dpl_C8Vd9qSZkVrudanZfw1YpbTfrzcw`): 0 registos em `/api/ia/*`; 8 linhas em `GET /assistente`, todas "gasto global indisponível… permission denied for table execucoes" (recurso esperado da B.2a, backlog) |
+| DP8 | PASS | Este relatório e `CLAUDE.md` |
+
+Notas:
+1. **Teste de escrita direta não feito em produção** (D-DP-2 a): a recusa `42501` decorre da falta do privilégio (linha 2 do DP3) e foi provada em testes (DT2) e na réplica (DP1).
+2. **Reversão:** `supabase/verificacao/D_execucoes_so_leitura_reversao.sql` no SQL Editor da produção e depois `migration repair --status reverted 20261219120000` (com `Set-Location C:\vf\Venda-IA`).
+3. **Próximo:** E-a em produção (migração `20261219130000` e código do `dc08b1a` no `main`), ou E-b com o esquema MVP-1B.
 
 ### E. Proteção das validações e `atualizado_em`
 
