@@ -931,6 +931,38 @@ Notas:
 3. **Reversão:** código: promover de novo `dpl_C8Vd9qSZkVrudanZfw1YpbTfrzcw`; base: `E_validacoes_protegidas_reversao.sql` e `migration repair --status reverted 20261219130000`. Reverter a base com o código novo publicado deixa a data do produto parada ao mudar o estado: reverter primeiro o código.
 4. **Próximo:** E-b (`decidir_entregavel`) com a migração do esquema MVP-1B; F (regressão) depois da E-b.
 
+#### Etapa E-b: plano e critérios (EB0), aprovado a 20/12/2026
+
+- **Âmbito (D-EB-1 a):** uma migração aditiva, `supabase/migrations/20261220120000_entregaveis_versoes_decisoes.sql`:
+  - `entregaveis` com o esquema MVP-1B (contrato MVP-1A, 2.2): `grupo_id` (= `id` na 1.ª versão), `motivo_versao`, `mercado`/`idioma`/`moeda` (AO/pt-AO/AOA), `chave_idempotencia` (única por dono), `contexto_geracao`, estado `falhou`, `unique (grupo_id, versao)` e uma geração em curso por oferta;
+  - trigger `privado.entregaveis_transicao` (INVOKER, `search_path` vazio, sem EXECUTE): só as transições da tabela 3.2 do contrato MVP-1A; só a versão viva muda de estado; identidade, contexto e conteúdo gravado imutáveis; estados finais imutáveis; no máximo 3 correções e 2 novas tentativas por grupo; `validado_preferencia` só em `aprovado`;
+  - tabela `decisoes_entregaveis` (7.4): o dono só lê; ninguém escreve diretamente; UPDATE recusado mesmo no caminho privilegiado (`decisao_imutavel`); apagada só em cascata (conta, ou entregável apagado com a oferta ou o produto, contrato MVP-1A 3.3); `preferencia_id` sem chave estrangeira (o dono pode apagar a preferência e o histórico mantém o id);
+  - `decidir_entregavel(p_id, p_decisao, p_comentario, p_chave_idempotencia, p_lembrar)`: lógica em `privado` (DEFINER), entrada em `public` (INVOKER); identidade por `auth.uid()`; outro dono e inexistente dão o mesmo erro (`entregavel_nao_encontrado`, P0002); aprovar exige parecer aprovado e `validado_tecnica`; corrigir e rejeitar exigem comentário (1–1000); corrigir recusado com 3 correções usadas; "Lembrar" (D-EB-3 a) só ao corrigir ou rejeitar e cria a preferência `correcao`/`copy` validada; idempotência por chave (repetição devolve a mesma decisão; a mesma chave com outra decisão é recusada); nunca escreve `validado_tecnica`, `validado_comercial`, `parecer_revisor` nem `origem = 'sistema'`;
+  - permissões (matriz 6.2): `USAGE` em `privado` e EXECUTE nas duas `decidir_entregavel` só para `authenticated`; `service_role` e `anon` sem EXECUTE nelas.
+- **Fora (D-EB-1 a, D-EB-2 a):** as funções de escrita do servidor (criar versão, gravar conteúdo, gravar parecer, marcar falha) e `execucoes.entregavel_id` entram com o código da geração do MVP-1B. A coluna `entregaveis.execucao_id` (MVP-0) fica como está até lá. Nenhum código da app muda.
+- **Percurso (D-EB-4 a):** réplica local e `vendaflow-testes` (EBT); produção depois, com um plano próprio (EBP) e um script só de leitura.
+- **Ficheiros:** verificação `supabase/verificacao/EB_entregaveis_decisoes_verificacao.sql` (74 testes + RESUMO; escritas sempre desfeitas; antes da migração `PASS=15 FAIL=59`, depois `PASS=74 FAIL=0`); reversão `supabase/verificacao/EB_entregaveis_decisoes_reversao.sql` (recusa-se a correr se houver decisões, entregáveis em `falhou` ou versões além da 1.ª) + `migration repair --status reverted 20261220120000`.
+- **Efeito nos scripts anteriores (por desenho):**
+  - `E_validacoes_protegidas_verificacao.sql` passa de 28/0 a `PASS=23 FAIL=5`: os 5 testes inseriam entregáveis diretamente em `aguarda_aprovacao`, `aprovado` ou `rejeitado`, o que o trigger de transições agora recusa (`uma versão nasce em rascunho`). As regras que testavam continuam cobertas pelos testes EBT3, EBT6 e EBT8 e pelos checks da E-a;
+  - `A_integridade_financeira_verificacao.sql` passa de 4 FAIL (da D) a 9 FAIL: os 5 novos são a exceção prevista da `decidir_entregavel` (EXECUTE e `USAGE` em `privado` para `authenticated`, 15 funções em `privado`);
+  - `EP_validacoes_protegidas_producao.sql` continua `PASS=12 FAIL=0`.
+
+| Critério | O que se verifica |
+|---|---|
+| EBT0 | Esta secção, migração, verificação e reversão; commit local; push com autorização |
+| EBT1 | Réplica local da produção: antes 15/59; migração; depois 74/0; reversão → 15/59; migração duas vezes → 74/0 |
+| EBT2 | Esquema: colunas, valores por omissão, checks, unicidades, índice parcial, `falhou`; linhas antigas com `grupo_id = id` |
+| EBT3 | Transições permitidas aceites; proibidas recusadas; conteúdo e identidade imutáveis; limites de 3 correções e 2 tentativas |
+| EBT4 | D1: matriz de EXECUTE e `USAGE`; funções de trigger sem EXECUTE; 0 `EXECUTE` dinâmico |
+| EBT5 | D2: outro utilizador → `entregavel_nao_encontrado`, sem alteração nem decisão |
+| EBT6 | D3: aprovar sem parecer aprovado → recusado. D4: `service_role` → 42501; sem sessão → `sem_sessao` |
+| EBT7 | D5: decisão gravada com o `user_id` das claims |
+| EBT8 | Aprovar, corrigir (com e sem comentário, com "Lembrar"), rejeitar, idempotência, versão antiga, limite de correções |
+| EBT9 | `decisoes_entregaveis`: RLS, privilégios, 19 políticas, dono lê e outro vê 0, escrita direta → 42501, UPDATE privilegiado → `decisao_imutavel` |
+| EBT10 | Regressão: proteções da E-a e da D, fluxo financeiro, Security Advisor de testes (só a exceção 11.16), `npm run check` |
+
+**EBT1, réplica local, executada a 20/12/2026 (PASS)** em `vf_eb1`, cópia de `vf_ep1` (réplica da produção depois da E-a): verificação antes `PASS=15 FAIL=59` (os 15 são as transições que já existiam e as regressões); migração sem erro; depois `PASS=74 FAIL=0`; nenhuma linha de teste ficou (entregáveis 0, decisões 0, preferências 0, produtos 0, execuções iguais); reversão → `PASS=15 FAIL=59`, EP `PASS=12 FAIL=0` e A com os mesmos 4 FAIL da D; migração aplicada duas vezes seguidas → `PASS=74 FAIL=0`; reversão com uma linha em `falhou` → recusada, nada alterado. `npm run check`: lint, typecheck e 319/319.
+
 ### F. Testes de regressão
 
 | Item | Conteúdo |
