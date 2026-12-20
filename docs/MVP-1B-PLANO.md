@@ -1,6 +1,6 @@
 # MVP-1B — Plano e critérios (geração de textos com IA)
 
-VendaFlow AI · 20/12/2026 · Estado: **POR APROVAR** (plano 1B0–1B8 e decisões D-1B-1 a D-1B-8)
+VendaFlow AI · 20/12/2026 · Estado: **APROVADO** pelo PO a 20/12/2026 (plano 1B0–1B8 e decisões D-1B-1 a D-1B-8, todas na opção recomendada)
 
 > Hierarquia: [`PRD-V2.md`](PRD-V2.md) → [`MVP-1A-CONTRATO.md`](MVP-1A-CONTRATO.md) (aprovado a 18/12/2026) → [`MVP-1-INTEGRIDADE.md`](MVP-1-INTEGRIDADE.md) (A, B, C, D, E-a, E-b concluídas) → este plano → código.
 > Este plano **não implementa nada**. Cada etapa precisa de autorização própria; cada push e cada escrita numa base precisam de autorização própria.
