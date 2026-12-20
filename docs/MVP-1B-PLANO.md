@@ -182,7 +182,7 @@ Próximo passo depois da aprovação: **1B1 na réplica local** (sem escrita em 
 
 ---
 
-## 7. Resultado da etapa 1B1 na réplica local (21/12/2026)
+## 7. Resultado da etapa 1B1 na réplica local (20/12/2026)
 
 Migração `supabase/migrations/20261221120000_entregaveis_escrita_servidor.sql`; verificação `supabase/verificacao/EBW_escrita_servidor_verificacao.sql` (68 testes, escritas sempre desfeitas); reversão `supabase/verificacao/EBW_escrita_servidor_reversao.sql`. Réplica `vf_1b1` = cópia da `vf_ebp` (esquema da produção depois da E-b).
 
@@ -204,7 +204,7 @@ Notas: (1) `motivo_falha` é uma coluna nova (motivo técnico da versão `falhou
 
 ---
 
-## 8. Resultado da etapa 1B2 (21/12/2026, nesta sessão, sem rede e sem bases remotas)
+## 8. Resultado da etapa 1B2 (20/12/2026, nesta sessão, sem rede e sem bases remotas)
 
 Módulos novos em `src/lib/ia/copy/`: `contexto.ts` (único sítio com o país, a língua e a moeda), `esquemas.ts` (tipos `ConteudoCopy` e `ParecerRevisor`, limites, esquemas JSON da saída), `validacao.ts` (validadores alinhados com o SQL da 1B1, leitura das respostas da API, `montarParecer`), `revisor-regras.ts` (camada 1), `instrucoes.ts` (modelos do Copywriter e do Revisor), `reserva.ts` (estimativa e reserva), `pedidos.ts` (corpo dos pedidos, tipado com o SDK). 102 testes novos em 6 ficheiros.
 
@@ -222,7 +222,7 @@ Módulos novos em `src/lib/ia/copy/`: `contexto.ts` (único sítio com o país, 
 
 Notas: (1) Consequência da 1B2.6 para a 1B3: as chamadas usam `client.beta.messages` com `betas: ["server-side-fallback-2026-07-01"]`. (2) O resultado do parecer é sempre calculado pelo servidor (`montarParecer`), nunca copiado da IA. (3) O Revisor (IA) que reprova sem motivos é tratado como resposta inválida. (4) A estimativa de tokens usa 1 token por 3 caracteres, por excesso; o valor real mede-se na 1B6.
 
-## 9. Resultado da etapa 1B3 (21/12/2026, nesta sessão, sem rede e sem bases remotas)
+## 9. Resultado da etapa 1B3 (20/12/2026, nesta sessão, sem rede e sem bases remotas)
 
 **Como foi testado:** a "integração" da tabela da secção 3 foi feita com uma **base simulada** (`src/lib/ia/copy/base-simulada.ts`, que imita as funções `privado.*` da 1B1: estados, idempotência, uma geração em curso por oferta, limites e validação) e com a **IA simulada** (`respostaSimulada`). Nenhum pedido saiu para a rede, nenhuma base foi alterada e não houve custo. O comportamento real das funções SQL está provado pela EBW (68/0, 1B1). As rotas e a base real juntas testam-se na 1B6 (Preview).
 
@@ -243,7 +243,7 @@ Qualidade: `npm run check` → lint e typecheck sem erros, **492 testes** (30 fi
 
 Notas: (1) Tempos limite: Copywriter 75 s e Revisor 35 s, sem repetições automáticas do SDK, dentro dos 120 s da função (HIPÓTESE até medir na 1B6). (2) Um erro 429/529 da Anthropic aparece com "tente de novo" (503); o caso 529 foi verificado com o erro gerado como o SDK o gera (`APIError.generate`). (3) "Interromper" marca a versão como `falhou`; a geração em curso para no passo seguinte e o custo já gasto fica registado.
 
-## 10. Resultado da etapa 1B4 (21/12/2026, nesta sessão, sem rede e sem bases remotas)
+## 10. Resultado da etapa 1B4 (20/12/2026, nesta sessão, sem rede e sem bases remotas)
 
 **Como foi testado:** sem utilizador de teste nem chave secreta neste contentor, o Playwright com sessão não pode correr aqui. A verificação foi feita em três camadas: (1) lógica pura da interface (`src/lib/ia/copy/interface.ts`, testes `interface.test.ts`); (2) o painel renderizado em HTML (`painel-textos-ia.test.tsx`, como o `painel-limites`); (3) um harness local (fora do repositório) que renderiza o painel em 9 estados com o CSS real do build e mede a página no Chromium a 375 px. O fluxo completo no browser (`e2e/textos-ia.spec.ts`, só com a IA simulada) fica escrito e corre na 1B6.
 
@@ -266,15 +266,25 @@ O que mudou:
 
 **Etapa 1B4 concluída no código.** As partes marcadas NÃO VERIFICADO correm no browser real na 1B6. Decisão a tomar antes da 1B6 (HIPÓTESE): o `e2e/textos-ia.spec.ts` precisa de `IA_MODO=simulado` no ambiente testado. Como a geração simulada também usa as funções da base (precisa da `SUPABASE_SECRET_KEY` de testes), só pode correr no Preview, antes do teste real com a chave da 1B0, ou numa publicação do Preview separada.
 
-## 11. Resultado da etapa 1B5 (21/12/2026)
+## 11. Resultado da etapa 1B5 (20/12/2026)
 
 | Critério | Resultado | Evidência |
 |---|---|---|
 | 1B5.1 `npm run check` e `npm run build` sem erros (nesta sessão) | **PASS** | Lint e typecheck sem erros; 536 testes (32 ficheiros); build sem erros com as 4 rotas novas; 0 ficheiros de `.next/static` com `SUPABASE_SECRET_KEY`, `sk-ant-` ou `IA_MODO`; `next-env.d.ts` reposto |
 | 1B5.2 Testes anteriores passam (número antes e depois) | **PASS** | Antes do MVP-1B (commit `a1a3a6e`, 1B1): **319 testes** em 19 ficheiros, medidos numa cópia desse commit. Depois: **536** em 32 ficheiros (+217). `git diff --diff-filter=MD a1a3a6e HEAD` nos ficheiros de teste: **0 alterados ou apagados**, por isso os 319 correm sem mudanças e passam |
 | 1B5.3 T8 (isolamento) na réplica | **PASS** | `supabase/verificacao/1B5_T8_isolamento_verificacao.sql` na réplica `vf_1b1`: **PASS=25 FAIL=0**. O dono A lê a versão, a decisão, as 2 execuções ligadas, a preferência do "lembrar" e a oferta (controlo). O utilizador B (só um id nas claims, sem criar utilizadores) lê 0 linhas e o anónimo recebe `42501` nas 5. As escritas diretas de B são recusadas (`42501`) ou não têm efeito (0 linhas). B a decidir sobre a versão de A → `P0002` e estado intacto. O anónimo não executa `decidir_entregavel` e B não executa `criar_versao_entregavel` nem `marcar_falha_entregavel` (`42501`). Nenhuma linha de teste ficou |
-| 1B5.3 T8 no `vendaflow-testes` | **PASS** | O mesmo script, no SQL Editor do "vendaflow-testes · FREE", corrido pelo PO a 21/12/2026: RESUMO `PASS=25`, detalhe `PASS`, 26 linhas (RESUMO + 25 testes, todos PASS, iguais à réplica). A última linha confirma que não ficou nenhuma linha de teste (`produtos_vf_t8=0`). Evidência: 4 capturas do PO |
+| 1B5.3 T8 no `vendaflow-testes` | **PASS** | O mesmo script, no SQL Editor do "vendaflow-testes · FREE", corrido pelo PO a 20/12/2026: RESUMO `PASS=25`, detalhe `PASS`, 26 linhas (RESUMO + 25 testes, todos PASS, iguais à réplica). A última linha confirma que não ficou nenhuma linha de teste (`produtos_vf_t8=0`). Evidência: 4 capturas do PO |
 
 Revisão da definição de pronto: 0 `TODO`/`FIXME`/`console.log` nos ficheiros novos; 0 exportações sem uso (todas as exportações novas são usadas noutro ficheiro ou no próprio).
 
-**Etapa 1B5 concluída (21/12/2026): 1B5.1–1B5.3 PASS.** Próxima: 1B6 (Preview). Precisa da 1B0, que está do lado do PO: uma chave Anthropic de testes, com limite próprio, só no Preview. Precisa também da decisão sobre `IA_MODO=simulado` no Preview (secção 10).
+**Etapa 1B5 concluída (20/12/2026): 1B5.1–1B5.3 PASS.** Próxima: 1B6 (Preview). Precisa da 1B0, que está do lado do PO: uma chave Anthropic de testes, com limite próprio, só no Preview. Precisa também da decisão sobre `IA_MODO=simulado` no Preview (secção 10).
+
+## 12. Resultado da etapa 1B0 (20/12/2026, pelo PO)
+
+| Critério | Resultado | Evidência |
+|---|---|---|
+| 1B0.1 Chave só para testes, num workspace com limite próprio (≤ $5/mês) | **PASS** | Chave `vendaflow-preview-1b6` criada na consola da Anthropic: escopo só no workspace `vendaflow-testes`, sem acesso à Admin API, expira a 27/12/2026, ligada à conta do PO. Workspace `vendaflow-testes`: limite de gasto mensal **US$ 5**, gasto US$ 0,00, renova a 01/01/2027. Evidência: capturas do formulário e dos limites, sem a chave. A chave não passou pelo chat |
+| 1B0.2 `ANTHROPIC_API_KEY` de Preview = chave de testes (Sensitive); Production inalterada | **PASS** | Metadados da Vercel lidos sem desencriptar: entrada nova `sensitive`, alvo só `preview`, sem ramo específico; a entrada de `production` (12/12/2026) está igual, sem `updatedBy`. Ainda sem publicação nova: o Preview só recebe a chave na próxima publicação a partir do Git |
+| 1B0.3 (D-1B-3) Workspace "vendaflow" com $30/mês e chave própria para Production | **NÃO FEITO** | Não é preciso para a 1B6 (só Preview). Tem de estar feito antes da publicação em produção (1B8) |
+
+Nota: as datas das secções 7 a 11 foram corrigidas de 21/12 para 20/12/2026. A consola da Anthropic mostra que "1 dia" de validade termina a 21/12, por isso hoje é 20/12.
