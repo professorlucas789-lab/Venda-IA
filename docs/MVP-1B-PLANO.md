@@ -288,3 +288,17 @@ Revisão da definição de pronto: 0 `TODO`/`FIXME`/`console.log` nos ficheiros 
 | 1B0.3 (D-1B-3) Workspace "vendaflow" com $30/mês e chave própria para Production | **NÃO FEITO** | Não é preciso para a 1B6 (só Preview). Tem de estar feito antes da publicação em produção (1B8) |
 
 Nota: as datas das secções 7 a 11 foram corrigidas de 21/12 para 20/12/2026. A consola da Anthropic mostra que "1 dia" de validade termina a 21/12, por isso hoje é 20/12.
+
+## 13. Resultado da etapa 1B6 (20/12/2026, em curso)
+
+Preparação: dois Previews sobre a base `vendaflow-testes`, sem mexer no `main` (`2e76085`):
+- `mvp-1` (`6cebc30`, `dpl_8qPNGanhs8fUeC6R9RThHRCFU3L8`): IA real, com a chave de testes da 1B0;
+- `mvp-1-simulado` (`0251d02`, commit vazio, `dpl_Hk51tZn89T7Mat9ZyZFuRPtqDQNG`): `IA_MODO=simulado`, variável de Preview limitada a este ramo. Na criação, a variável foi também para Production por engano; foi apagada antes de qualquer publicação de produção (metadados da Vercel confirmados: só a entrada de Preview no ramo `mvp-1-simulado`).
+
+| Critério | Resultado | Evidência |
+|---|---|---|
+| 1B6.1 Fluxo completo em modo simulado (gerar → rever → aprovar/corrigir/rejeitar) | **PASS** | Browser, pelo PO, com o utilizador de testes, na oferta "Teste 1B6" do produto "Teste E-a" (infoproduto): aviso "IA simulada"; botão "Gerar textos (≈ $0,09)" com o máximo de $0,41; v1 à espera de decisão, $0,00, Revisor sem problemas; comentário vazio recusado na correção e na rejeição; correção → v2 "(correção)" com total acumulado; rejeição → v2 "Rejeitado" com o comentário e botão "Gerar textos novos"; nova geração → v1 aprovada, sem botões de decisão. SQL só de leitura no `vendaflow-testes`: 3 versões (grupo `2a51ad3b`: v1 `inicial` `corrigir`, v2 `correcao` `rejeitado`; grupo `9012f13e`: v1 `inicial` `aprovado`), cada uma com a decisão `aguarda_aprovacao>…` certa; 6 execuções (copywriter e revisor por versão) `concluida`, modelo `simulado`, $0, 0 tokens, eventos `reservada>iniciada>concluida`; 0 execuções abertas |
+| 1B6.1 "Nova tentativa" depois de uma falha | **NÃO VERIFICADO no browser** | Só aparece em `falhou`; no modo simulado a geração é instantânea e não dá para interromper. Coberto pelos testes de `interface.ts` e do painel |
+| 1B6.2–1B6.5 | Por fazer | — |
+
+Observações (não bloqueiam): o texto simulado é fixo e fala de entrega num infoproduto (verificar na IA real que o tipo de produto é respeitado); o histórico só mostra a geração atual (registado no backlog).
