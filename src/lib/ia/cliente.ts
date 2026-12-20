@@ -13,8 +13,8 @@ export function chaveIAConfigurada(): boolean {
  * Cliente da Anthropic. O SDK já repete automaticamente (2 vezes) os erros temporários
  * (429, 5xx, falhas de rede); não acrescentar outro ciclo de repetições por cima.
  */
-export function clienteIA(): Anthropic {
+export function clienteIA(opcoes: { timeout?: number; maxRetries?: number } = {}): Anthropic {
   const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
   if (!apiKey) throw new ChaveIAEmFaltaError();
-  return new Anthropic({ apiKey, timeout: 45_000, maxRetries: 2 });
+  return new Anthropic({ apiKey, timeout: opcoes.timeout ?? 45_000, maxRetries: opcoes.maxRetries ?? 2 });
 }

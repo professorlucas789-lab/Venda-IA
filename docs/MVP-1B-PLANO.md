@@ -221,3 +221,24 @@ Módulos novos em `src/lib/ia/copy/`: `contexto.ts` (único sítio com o país, 
 **Etapa 1B2 concluída.** Próximo: 1B3 (rotas do servidor). A 1B0 (chave de testes com limite próprio) continua pendente do PO e é precisa antes da 1B6.
 
 Notas: (1) Consequência da 1B2.6 para a 1B3: as chamadas usam `client.beta.messages` com `betas: ["server-side-fallback-2026-07-01"]`. (2) O resultado do parecer é sempre calculado pelo servidor (`montarParecer`), nunca copiado da IA. (3) O Revisor (IA) que reprova sem motivos é tratado como resposta inválida. (4) A estimativa de tokens usa 1 token por 3 caracteres, por excesso; o valor real mede-se na 1B6.
+
+## 9. Resultado da etapa 1B3 (21/12/2026, nesta sessão, sem rede e sem bases remotas)
+
+**Como foi testado:** a "integração" da tabela da secção 3 foi feita com uma **base simulada** (`src/lib/ia/copy/base-simulada.ts`, que imita as funções `privado.*` da 1B1: estados, idempotência, uma geração em curso por oferta, limites e validação) e com a **IA simulada** (`respostaSimulada`). Nenhum pedido saiu para a rede, nenhuma base foi alterada e não houve custo. O comportamento real das funções SQL está provado pela EBW (68/0, 1B1). As rotas e a base real juntas testam-se na 1B6 (Preview).
+
+| Critério | Resultado | Evidência |
+|---|---|---|
+| 1B3.1 Sem sessão → 401, 0 chamadas | **PASS** | `src/app/api/rotas-copy.test.ts`: as 4 rotas novas → 401 `sem_sessao`; 0 chamadas à base, à chave secreta, à geração e à IA. O proxy também responde 401 em `/api/*` (`src/proxy.ts`) |
+| 1B3.2 T3 | **PASS** | `geracao.test.ts`: margem ≤ 0 → 422, 0 execuções, 0 versões, $0; avisos (suplemento) não bloqueiam |
+| 1B3.3 T9 e limites | **PASS** | Mesma chave → 1 geração (resposta repetida, sem reservas novas); 2.ª chave na mesma oferta → 409; versão presa há mais de 10 min → fechada e refeita; limite diário no Copywriter e no Revisor → 429, nada gasto acima do limite, execuções fechadas |
+| 1B3.4 T2 integrado | **PASS** | 4 casos (JSON inválido, resposta cortada, recusa, esquema inválido) → versão `falhou`, Copywriter `falhou` com o custo efetivo (tokens) registado; Revisor libertado sem custo |
+| 1B3.5 T11 | **PASS** | Corrigir sem "lembrar" → 0 preferências; com "lembrar" → 1, `origem = 'correcao'`, `ambito = 'copy'` |
+| 1B3.6 `IA_MODO=simulado` em produção | **PASS** | `simulado.test.ts`: com `VERCEL_ENV=production` → recusado (`MOTIVO_SIMULADO_EM_PRODUCAO`); valor desconhecido → recusado; nunca cai para a IA real sem aviso |
+| 1B3.7 Rotas sem escrita direta | **PASS** | `grep -rnE "\.from\([^)]*\)\s*\.(insert\|update\|delete\|upsert)" src/app/api src/lib/ia` → 0 linhas. `\.(insert\|update\|delete\|upsert)\(` → 6 linhas, todas `Set.delete` (`geracao.ts`) e `hash.update` (`chaves.ts`), nenhuma numa tabela. Todas as escritas passam por RPC (`escrita.ts`, `financeiro.ts`, `decidir_entregavel`) |
+| 1B3.8 Chaves ausentes de `.next/static` | **PASS** | `SUPABASE_SECRET_KEY`, `sk-ant-` e `IA_MODO`: 0 ficheiros. `ANTHROPIC_API_KEY`: 1 ficheiro, só o **nome** no texto de ajuda do Assistente (já existia no MVP-0). `sb_secret_`: 1 ficheiro, o teste de prefixo da biblioteca supabase-js. Dos valores do `.env.local` deste contentor, só o URL e a chave publicável (públicos) aparecem. As chaves secretas não existem neste contentor, por isso o build não as podia embutir |
+
+Qualidade: `npm run check` → lint e typecheck sem erros, **492 testes** (30 ficheiros); `npm run build` sem erros, com as 4 rotas novas (`/api/ia/copy`, `/api/entregaveis`, `/api/entregaveis/[id]/decisao`, `/api/entregaveis/[id]/interromper`). O `next-env.d.ts` foi reposto.
+
+**Etapa 1B3 concluída.** Próximo: 1B4 (interface). A 1B0 (chave de testes com limite próprio) continua pendente do PO e é precisa antes da 1B6.
+
+Notas: (1) Tempos limite: Copywriter 75 s e Revisor 35 s, sem repetições automáticas do SDK, dentro dos 120 s da função (HIPÓTESE até medir na 1B6). (2) Um erro 429/529 da Anthropic aparece com "tente de novo" (503); o caso 529 foi verificado com o erro gerado como o SDK o gera (`APIError.generate`). (3) "Interromper" marca a versão como `falhou`; a geração em curso para no passo seguinte e o custo já gasto fica registado.
