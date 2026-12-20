@@ -662,6 +662,30 @@ Riscos:
 
 Ensaio do BP2 na réplica local (19/12/2026): no estado da produção (`service_role` com SIUD), a verificação dá FAIL (24 permissões); depois da migração, PASS=6 (0 permissões). Repetir a migração não dá erro, e a reversão repõe as 24. Como `service_role`, `reservar_execucao` continua a funcionar (escrita desfeita) e a leitura direta de `execucoes` é recusada com `42501`.
 
+#### Resultado da etapa B em produção (20/12/2026)
+
+**Estado: CONCLUÍDA EM PRODUÇÃO.** BP0–BP9 PASS. O `main` está em `bb72846`, com o código da B tal como foi testado na C. O código do E-a e a migração BP2 continuam só no `mvp-1`.
+
+| # | Evidência | Resultado |
+|---|---|---|
+| BP0 | Plano e decisões D-BP-1 a, D-BP-2 b, D-BP-3 a (commit `0875b00`, com push) | PASS |
+| BP1 | No `bb72846`: lint, tipos, 314/314 testes e build; 0 escritas diretas em `execucoes`; `user_id` só de `getClaims`; nenhum `sb_secret_` no repositório nem `SUPABASE_SECRET_KEY` em `.next/static` | PASS |
+| BP2 | `20261219140000_service_role_sem_crud.sql`: produção "Success" e verificação 6/6 PASS (`service_role` SIUD = 0, EXECUTE nas 5 funções de entrada, `authenticated` 24, `anon`/`public` 0, RLS 6); testes "Success" (não muda nada); `migration repair --status applied` nos dois projetos; `migration list`: produção com 6 versões iguais (D e E só locais), testes com 8 iguais | PASS |
+| BP3 | Security Advisor da produção: 0 erros, 0 avisos, 0 sugestões | PASS |
+| BP4 | Chave secreta `vercel_production` criada no Supabase de produção; `SUPABASE_SECRET_KEY` na Vercel só em Production, Sensitive (verificado pela API, sem desencriptar); a de testes só em Preview. A primeira tentativa não ficou guardada e foi repetida no dia seguinte | PASS |
+| BP5 | Push `cc2f2ec..bb72846` para o `main` (fast-forward); publicação `dpl_C8Vd9qSZ…` READY a partir do `bb72846`; sem sessão: `/api/health` 200, `/api/ia/estado` 401, POST `/api/ia/teste-ligacao` 401; bundle com a URL da produção e nenhuma referência à base de testes | PASS |
+| BP6 | vendaflow-ten.vercel.app: login; "Teste BP6" criado, editado ("Teste BP6 editado", preço 15 600 Kz), estado Ideia → Aprovado, apagado ("Ainda não há produtos."); Assistente com chave configurada, mês $0,0006 antes do teste | PASS |
+| BP7 | Um clique: "Ligação OK", $0,0003. SQL (`BP7_teste_ligacao_producao.sql`): 3 execuções; a nova `concluida`, `tokens_reportados`, 30+9, $0,000300; eventos `reservada>iniciada>concluida`; 0 abertas; hoje = 0,0006 e mês = 0,0009, iguais ao painel; `BP7 = PASS` | PASS |
+| BP8 | Logs de produção (2 h): 0 erros em `/api/ia/*`. 6 linhas "error" em `GET /assistente`, todas "gasto global indisponível… permission denied for table execucoes": é o recurso previsto da B.2a, depois do BP2 | PASS |
+| BP9 | Este relatório, `CLAUDE.md` e push do `mvp-1` | PASS |
+
+Notas:
+1. **Primeiras capturas do BP6 vinham do Preview** (base de testes: "Teste E-a", mês $3,00, sem chave Anthropic). Foram rejeitadas e o BP6 repetiu-se em vendaflow-ten.vercel.app. As ações feitas no Preview ficaram só na base de testes.
+2. **D-AP-1 resolvida:** a produção fica igual aos testes e à 6.5. Uma chave secreta exposta só chama as funções financeiras; não lê nem escreve as tabelas pela Data API.
+3. **Hora do AP9:** a execução do AP9 ficou registada a 20/12/2026 00:22 (Luanda), por isso conta no "hoje" de 20/12.
+4. **Pré-requisitos da D em produção (10.D) cumpridos:** C PASS em testes, G1 e histórico (11.3, 11.5), A e B em produção e teste real pelo caminho novo (BP7).
+5. **Reversão disponível:** Instant Rollback para `dpl_3dKT5Hhi…` (`cc2f2ec`); BP2 com `BP2_service_role_sem_crud_reversao.sql`.
+
 ### C. Validação funcional
 
 | Item | Conteúdo |
@@ -710,7 +734,7 @@ Desvios e notas:
 
 | Item | Conteúdo |
 |---|---|
-| Pré-requisitos | C com todos os critérios PASS **em testes**; G1 em produção e histórico de migrações alinhado (11.3, 11.5); B publicada em produção (depois de A aplicada em produção) e um teste de ligação real em produção concluído pelo caminho novo |
+| Pré-requisitos | C com todos os critérios PASS **em testes**; G1 em produção e histórico de migrações alinhado (11.3, 11.5); B publicada em produção (depois de A aplicada em produção) e um teste de ligação real em produção concluído pelo caminho novo. **Todos cumpridos a 20/12/2026** (etapa B em produção, BP7) |
 | Ficheiros | `supabase/migrations/…_execucoes_so_leitura.sql` (novo) |
 | Conteúdo | `revoke insert, update, delete on public.execucoes from authenticated`; remover as políticas de INSERT, UPDATE e DELETE de `execucoes` (SELECT mantém-se) |
 | Critérios | (1) o dono, com a sua sessão, recebe `42501` em INSERT/UPDATE/DELETE; (2) SELECT funciona e o painel mostra os mesmos valores; (3) o teste de ligação funciona; (4) repetir G.3 adaptada (acesso cruzado continua 0; o próprio dono já não escreve); (5) Security Advisor 0 alertas |
@@ -847,7 +871,7 @@ Notas:
 | 11.11 | **Esquemas expostos** na Data API: só `public` e `graphql_public` nos dois projetos. As 6 tabelas aparecem com permissões à medida ("custom grants", 0 de 6 com as permissões padrão), sem acesso de `anon`. Funções expostas: nenhuma (testes tem `public.rls_auto_enable`, não exposta, origem por confirmar em 11.9) | A | **Fechada** (18/12/2026) |
 | 11.14 | **"Automatically expose new tables" ligado em produção** (desligado em testes): tabelas novas recebem automaticamente as permissões padrão para `anon` e `authenticated`, contra o princípio de permissões explícitas. Desligar só afeta tabelas futuras. **Desligado em produção (AP1)** | **A em produção** (pré-requisito, junto com 11.3) | **Fechada** (19/12/2026) |
 | 11.15 | **Regra:** nunca selecionar uma tabela na lista "Exposed tables" da Data API. A seleção substitui as permissões à medida (G1) pelas permissões padrão para `anon`, `authenticated` e `service_role`, sem migração | Permanente | Em vigor |
-| 11.12 | `service_role` sem CRUD nas tabelas | — | Passa a ser **intencional** (6.5) em testes. **Produção: o `service_role` mantém SIUDT nas 6 tabelas (D-AP-1 a, 19/12/2026)**; divergência conhecida, a rever antes da B em produção |
+| 11.12 | `service_role` sem CRUD nas tabelas | — | Passa a ser **intencional** (6.5) em testes. **Produção: o `service_role` mantém SIUDT nas 6 tabelas (D-AP-1 a, 19/12/2026)**; divergência resolvida a 20/12/2026: migração `20261219140000` (D-BP-2 b), produção igual aos testes |
 | 11.16 | **Security Advisor de testes: 1 aviso de Auth** ("Leaked Password Protection Disabled"), fora do âmbito da base de dados. Aceite pelo PO como exceção do critério 8 da etapa A (18/12/2026). HIPÓTESE: a proteção só existe nos planos pagos, por isso não se liga no projeto de testes (Free). Em produção (Pro): verificar e ligar antes da etapa A em produção. **Produção: ligado (AP2) e Security Advisor 0/0/0 (AP8).** Em testes a exceção mantém-se | **A em produção** (pré-requisito, junto com 11.3, 11.5 e 11.14) | **Fechada em produção** (19/12/2026) |
 
 ### 11.13 Verificações técnicas ainda não demonstradas
