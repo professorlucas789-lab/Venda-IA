@@ -289,7 +289,7 @@ Revisão da definição de pronto: 0 `TODO`/`FIXME`/`console.log` nos ficheiros 
 
 Nota: as datas das secções 7 a 11 foram corrigidas de 21/12 para 20/12/2026. A consola da Anthropic mostra que "1 dia" de validade termina a 21/12, por isso hoje é 20/12.
 
-## 13. Resultado da etapa 1B6 (20/12/2026, em curso)
+## 13. Resultado da etapa 1B6 (20/12/2026, concluída)
 
 Preparação: dois Previews sobre a base `vendaflow-testes`, sem mexer no `main` (`2e76085`):
 - `mvp-1` (`6cebc30`, `dpl_8qPNGanhs8fUeC6R9RThHRCFU3L8`): IA real, com a chave de testes da 1B0;
@@ -299,6 +299,11 @@ Preparação: dois Previews sobre a base `vendaflow-testes`, sem mexer no `main`
 |---|---|---|
 | 1B6.1 Fluxo completo em modo simulado (gerar → rever → aprovar/corrigir/rejeitar) | **PASS** | Browser, pelo PO, com o utilizador de testes, na oferta "Teste 1B6" do produto "Teste E-a" (infoproduto): aviso "IA simulada"; botão "Gerar textos (≈ $0,09)" com o máximo de $0,41; v1 à espera de decisão, $0,00, Revisor sem problemas; comentário vazio recusado na correção e na rejeição; correção → v2 "(correção)" com total acumulado; rejeição → v2 "Rejeitado" com o comentário e botão "Gerar textos novos"; nova geração → v1 aprovada, sem botões de decisão. SQL só de leitura no `vendaflow-testes`: 3 versões (grupo `2a51ad3b`: v1 `inicial` `corrigir`, v2 `correcao` `rejeitado`; grupo `9012f13e`: v1 `inicial` `aprovado`), cada uma com a decisão `aguarda_aprovacao>…` certa; 6 execuções (copywriter e revisor por versão) `concluida`, modelo `simulado`, $0, 0 tokens, eventos `reservada>iniciada>concluida`; 0 execuções abertas |
 | 1B6.1 "Nova tentativa" depois de uma falha | **NÃO VERIFICADO no browser** | Só aparece em `falhou`; no modo simulado a geração é instantânea e não dá para interromper. Coberto pelos testes de `interface.ts` e do painel |
-| 1B6.2–1B6.5 | Por fazer | — |
+| 1B6.2 Gerações reais com a chave de testes, total ≤ $0,20 | **PASS** | Autorizadas pelo PO ("Autorizo geração real", "Autorizo a correção"). Preview `vendaflow-git-mvp-1-alberto-sapato.vercel.app` sem o aviso "IA simulada". Grupo `d451d756`: v1 `inicial` → Revisor reprovou com 3 motivos (personalização sem apoio nos dados, repetição, afirmação absoluta) → estado `corrigir`, "Custo desta versão: $0,08"; v2 `correcao` resolveu os 3 motivos, "Custo desta versão: $0,09 · total com as anteriores: $0,17", Revisor voltou a reprovar com 3 motivos novos e menores (mistura tu/você; grafia "direção" e "objetivo" em vez da de Angola). Textos em pt de Angola e em Kz; tipo infoproduto respeitado ("não há entrega física") |
+| 1B6.3 Painel = SQL; 0 reservas abertas; eventos | **PASS** | SQL: 4 execuções `claude-opus-5-5` `concluida`, cada uma com `reservada>iniciada>concluida`, 0 execuções abertas. Painel "IA": Hoje $0,17 = SQL (0,166668); Este mês $3,17 = SQL (0,0006 + 2,9998 + 0,166668 = 3,167068). Os $3,00 são execuções fictícias `vf-c5-sem-ia` das provas C.5 de 19/12 (sem chamada à Anthropic) |
+| 1B6.4 Custo efetivo por geração vs meta $0,10 | **PASS** | v1: copywriter $0,050316 (1 564/2 203 tokens) + revisor $0,029552 (2 853/907) = $0,0799; v2: copywriter $0,054624 + revisor $0,032176 = $0,0868; média $0,083 < $0,10. Reserva por geração $0,41 (nada ficou reservado) |
+| 1B6.5 Logs do Preview sem erros novos | **PASS** | `get_runtime_logs` (Preview, erro/fatal/aviso, últimos 50 min, 20/12/2026 ~21:15 UTC): 0 registos |
 
-Observações (não bloqueiam): o texto simulado é fixo e fala de entrega num infoproduto (verificar na IA real que o tipo de produto é respeitado); o histórico só mostra a geração atual (registado no backlog).
+Observações (não bloqueiam): o texto simulado é fixo e fala de entrega num infoproduto (verificar na IA real que o tipo de produto é respeitado); o histórico só mostra a geração atual (registado no backlog) Na IA real o tipo de produto foi respeitado. Gasto real total na 1B6: $0,17 (limite $0,20).
+
+Observações novas (backlog, não bloqueiam): (1) o Copywriter escreve com a grafia do Acordo de 1990, que Angola não aplica, e o Revisor reprova por isso: pôr a regra de grafia angolana nas instruções do Copywriter, ou as correções esgotam-se; (2) o assistente "Preparar a IA" mostra "Ligação testada: a chave foi recusada", resultado de um teste antigo (HIPÓTESE: da chave apagada na D), apesar de a chave atual funcionar; (3) no `vendaflow-testes`, o gasto do mês inclui $3,00 fictícios das provas C.5 (só em testes).
