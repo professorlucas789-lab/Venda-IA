@@ -55,7 +55,8 @@ export async function lerEstadoIA(
 ): Promise<EstadoIA> {
   const registoConfigurado = adminConfigurado();
   const admin = deps.admin !== undefined ? deps.admin : registoConfigurado ? clienteSupabaseAdmin() : null;
-  const registar = deps.registar ?? ((m: string) => console.error(m));
+  // Aviso e não erro: com o `service_role` sem SELECT (6.5), a recusa é o comportamento normal (EP0).
+  const registar = deps.registar ?? ((m: string) => console.warn(m));
   const [minhas, ultimo, globais] = await Promise.all([
     lerExecucoesDoMes(supabase, agora),
     ultimaExecucao(supabase, TIPO_TESTE_LIGACAO),

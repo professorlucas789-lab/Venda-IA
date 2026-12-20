@@ -885,6 +885,29 @@ Notas:
 2. **Verificação D depois da E-a:** 14/16 por desenho (ver a nota da emenda acima).
 3. **Sugestão do PO (19/12/2026):** no bloco "Oferta", a IA propõe promessa, público, provas e restrições e o utilizador só avalia e valida. Registada no backlog para o MVP-1B (Copywriter de Oferta); depende da E-b.
 
+
+#### Etapa E-a em produção: plano e critérios (EP0), aprovado a 20/12/2026
+
+- **Âmbito:** aplicar `supabase/migrations/20261219130000_validacoes_protegidas.sql` em produção e publicar o código do `mvp-1` no `main` (fast-forward de `bb72846`). **Ordem obrigatória: migração antes da publicação.** O código em produção (`bb72846`) é compatível com a migração (envia `atualizado_em`, que o trigger substitui pelo relógio da base); o código novo sem a migração deixaria a data parada ao mudar o estado de um produto. Nenhum código escreve em `entregaveis`, `preferencias` ou `marcas` (verificado no `mvp-1`).
+- **Decisões do PO:** D-EP-1 a (teste de ligação real depois da migração, ~$0,0003); D-EP-2 a (a mensagem "gasto global indisponível" passa de `console.error` para `console.warn`, com teste); D-EP-3 a (fast-forward do `main` para o `mvp-1`). Mantém-se D-DP-2 a: sem testes de escrita em produção, verificação pelo catálogo.
+- **Ficheiros:** diagnóstico `supabase/verificacao/EP2_diagnostico_producao.sql`; verificação `supabase/verificacao/EP_validacoes_protegidas_producao.sql` (12 verificações; antes `PASS=5 FAIL=7`, depois `PASS=12 FAIL=0`); teste real `supabase/verificacao/EP6_teste_ligacao_producao.sql`; data da base `supabase/verificacao/EP8_atualizado_em_producao.sql`; reversão `supabase/verificacao/E_validacoes_protegidas_reversao.sql` + `migration repair --status reverted 20261219130000`; código: promover de novo `dpl_C8Vd9qSZkVrudanZfw1YpbTfrzcw`.
+- **Nota:** depois da E-a, o script `DP_execucoes_so_leitura_producao.sql` deixa de servir (dá `PASS=9 FAIL=2`, porque `entregaveis` perde a escrita); a verificação da D passa a estar incluída no script EP (linha 7).
+
+| Critério | O que se verifica | Onde |
+|---|---|---|
+| EP0 | Esta secção, scripts EP e a mudança `console.warn` com teste; commit e push do `mvp-1` com autorização | Sessão |
+| EP1 | Réplica da produção (depois da D): diagnóstico PASS; antes 5/7; migração; depois 12/0; fluxo financeiro completo; escritas do utilizador recusadas; data da base; reversão; repetição. `npm run check` e `build`. Preview do `mvp-1` (testes): produto criado, editado, com estado mudado e apagado; logs com aviso e sem erro | Sessão e Preview |
+| EP2 | Diagnóstico em produção: `EP2 = PASS` (0 violações). Com FAIL, parar | SQL Editor (leitura) |
+| EP3 | Migração ("Success") e verificação `PASS=12 FAIL=0` | SQL Editor (escrita autorizada à parte) |
+| EP4 | `repair --status applied 20261219130000`: 8 versões iguais em Local e Remote | PowerShell em `C:\vf\Venda-IA` |
+| EP5 | Security Advisor 0/0/0 | Painel |
+| EP6 | Teste de ligação real, ainda com o código antigo: `EP6 = PASS` (5 execuções; nova `concluida`; eventos `reservada>iniciada>concluida`; 0 abertas) e painel = SQL | Site e SQL Editor |
+| EP7 | Push do `main` (autorização própria): publicação READY; `/api/health` 200, `/api/ia/estado` 401, POST `/api/ia/teste-ligacao` 401, `/login` 200; bundle com `dfox…` e sem `xgslo…` | GitHub e Vercel |
+| EP8 | Produto "Teste EP8": criar, mudar só o estado, `EP8 = PASS` no SQL, apagar. Logs sem erros; a mensagem do gasto global aparece como aviso | Site, SQL Editor e Vercel |
+| EP9 | Relatório aqui e no `CLAUDE.md`; commit local, push com autorização | Sessão |
+
+**EP1, parte da base, executada a 20/12/2026 (PASS)** em `vf_ep1`, cópia de `vf_dp1` (réplica da produção depois da D): diagnóstico `EP2 = PASS` (0 linhas nas 3 tabelas, 0 violações, `atualizado_em` nas 6 tabelas); verificação antes `PASS=5 FAIL=7`; migração sem erro; depois `PASS=12 FAIL=0`; como `service_role`: reservar → iniciar → concluir (`concluida`, `reservada>iniciada>concluida`), falhar com `desconhecido` → `por_reconciliar` → reconciliar (`concluida`), falhar com `nao` → `falhou`; `atualizado_em = now()` nas 3 execuções (desfeito); utilizador: INSERT em `entregaveis` → `permission denied`; `validado_tecnica = true` em `preferencias` → `campo_protegido` (42501); mudança de estado de um produto e tentativa de gravar `atualizado_em = 2000-01-01` → data da base; consulta EP8 → `EP8 = PASS` (desfeito); reversão → `PASS=5 FAIL=7` e `EP2 = PASS`; migração aplicada duas vezes seguidas sem erro → `PASS=12 FAIL=0`. Código: `npm run check` (lint, typecheck, 319/319) e `build` sem erros.
+
 ### F. Testes de regressão
 
 | Item | Conteúdo |

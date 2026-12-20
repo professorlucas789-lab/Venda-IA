@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { lerEstadoIA } from "@/lib/ia/estado";
 
 // Correção B.2a: o service_role não tem SELECT nas tabelas (contrato, 6.5). Se a leitura do gasto
@@ -44,6 +44,20 @@ describe("lerEstadoIA", () => {
     expect(estado.gastos.gastoDiaUsd).toBe(0.25);
     expect(estado.meuGastoMesUsd).toBe(0.25);
     expect(registos.join(" ")).toMatch(/gasto global indisponível/);
+  });
+  it("sem registo injetado: a recusa vai para console.warn, nunca para console.error", async () => {
+    const aviso = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const erro = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const admin = clienteSimulado(null, { message: "permission denied for table execucoes", code: "42501" });
+      const estado = await lerEstadoIA(clienteSimulado(minhas), AGORA, { admin });
+      expect(estado.ambito).toBe("utilizador");
+      expect(aviso).toHaveBeenCalledWith(expect.stringMatching(/gasto global indisponível/));
+      expect(erro).not.toHaveBeenCalled();
+    } finally {
+      aviso.mockRestore();
+      erro.mockRestore();
+    }
   });
   it("leitura global possível: usa o global", async () => {
     const admin = clienteSimulado([
