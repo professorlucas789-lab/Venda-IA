@@ -998,6 +998,21 @@ Notas: (1) o clique em Refresh do Security Advisor não aparece nas capturas; o 
 | EBP6 | Logs da produção sem erros novos depois do teste (o `warn` do gasto global é esperado) | Vercel |
 | EBP7 | Relatório aqui e no `CLAUDE.md`; commit local; push do `mvp-1` com autorização | Sessão |
 
+#### Resultado da etapa E-b em produção (20/12/2026): EBP0–EBP7 PASS
+
+| Critério | Resultado | Evidência |
+|---|---|---|
+| EBP0 | PASS | Plano e scripts ensaiados na réplica `vf_ebp` (commit `c3b365a`); critérios e D-EBP-1 a aprovados (`4477ae0`); push autorizado |
+| EBP1 | PASS | Produção: `entregaveis=0 preferencias=0 execucoes=5`; violações `0 0 0`; E-a aplicada (`protecao=3 colunas=2`); E-b ausente (`0 0 0 false`); histórico `versoes=8 ultima=20261219140000`; `EBP2 = PASS` |
+| EBP2 | PASS | Antes `PASS=8 FAIL=10` (linhas 1–10 em FAIL, 11–18 em PASS); migração autorizada à parte: "Success. No rows returned" (ficheiro inteiro, até `commit;`, corrido uma vez); depois as 18 linhas em PASS (RESUMO cortado na captura em `PASS=18 FAIL=`; as 18 linhas visíveis em PASS) |
+| EBP3 | PASS | `repair --status applied 20261220120000` (utilizador `postgres.dfoxwpntwqrhnlppjzjp`, 16 caracteres); `migration list`: 9 versões iguais em Local e Remote |
+| EBP4 | PASS | Security Advisor da produção: 0 erros, 0 avisos, 0 sugestões. Limite: o botão Refresh aparece, mas o clique e a análise em curso não estão nas capturas (como no EP5) |
+| EBP5 | PASS | Painel antes: hoje $0,0012, mês $0,0015. Um clique: "Ligação OK", $0,0003. Painel depois: hoje $0,0015, mês $0,0018. SQL: 6 execuções; EXEC 6 (2026-12-20 14:20 Luanda) `concluida`, `tokens_reportados`, 30+9, 0.000300; eventos `reservada>iniciada>concluida`; abertas 0; `SOMAS hoje=0.0015 mes=0.0018` = painel; `EBP6 = PASS` |
+| EBP6 | PASS | Logs de produção desde 13:00 UTC (MCP da Vercel): só 2 registos, ambos `warn` em `GET /assistente` (gasto global indisponível, esperado); 0 erros; publicação `dpl_65nZ3dxQ1qsPVFDXj4UtUpmjVeZU` (`main`, sem alterações); região `cpt1` nos logs |
+| EBP7 | PASS | Este relatório e o `CLAUDE.md`; commit local; push do `mvp-1` com autorização |
+
+Notas: (1) A E-b está agora em produção e em testes com o mesmo esquema; o `main` não mudou (D-EBP-1 a). (2) A reversão (`EB_entregaveis_decisoes_reversao.sql`) só serve enquanto não houver decisões nem versões além da 1.ª. (3) O contrato de integridade fica com as etapas A, B, C, D, E-a e E-b concluídas; o passo seguinte do roadmap é o MVP-1B (geração com o Copywriter de Oferta e o Revisor, funções de escrita do servidor e `execucoes.entregavel_id`, D-EB-1 a e D-EB-2 a).
+
 
 ### F. Testes de regressão
 
