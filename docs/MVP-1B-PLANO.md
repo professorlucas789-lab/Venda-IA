@@ -192,7 +192,12 @@ Migração `supabase/migrations/20261221120000_entregaveis_escrita_servidor.sql`
 | 1B1.2 | **PASS** | EB 74/0; EBP 18/0; EP 12/0; paridade C 29/29 numa cópia descartável sem gasto (na réplica normal dá 11 PASS e 18 NÃO VERIFICADO, igual antes e depois, porque há gasto real no mês); DP 9/2 (esperado desde a E-a) |
 | Reversão | **PASS** | Numa cópia: 0 funções e 0 colunas restantes; EBW volta a 2/5; EB 74/0; reaplicar → 68/0 |
 | D-1B-9 | Prova | Com a chave estrangeira `on delete set null` (num ensaio desfeito), apagar a oferta dá `execucao_final_imutavel` |
-| 1B1.3–1B1.6 | Por fazer | `vendaflow-testes`, com autorização |
+| 1B1.3 | **PASS** (21/12) | `vendaflow-testes`: antes `PASS=2 FAIL=5`; migração autorizada pelo PO, "Success. No rows returned"; depois `PASS=68 FAIL=0` (69 linhas) |
+| 1B1.4 | **PASS** (21/12) | Repair `20261221120000` (utilizador `postgres.xgslodqvuzpithhmpnwg`, 16 caracteres): 10 versões iguais em Local e Remote |
+| 1B1.5 | **PASS** (21/12) | Security Advisor de testes: 0 errors, 1 warning (só "Leaked Password Protection Disabled", exceção 11.16), 0 info |
+| 1B1.6 | **PASS** (21/12) | Linhas W1 no `vendaflow-testes`: `service_role=10 authenticated/anon=0`; `service_role` sem CRUD nas 7 tabelas; `authenticated` só lê |
+
+**Etapa 1B1 concluída (réplica + `vendaflow-testes`).** Produção só na 1B7. Próximo: 1B2 (lógica pura em TypeScript, sem rede).
 
 Notas: (1) `motivo_falha` é uma coluna nova (motivo técnico da versão `falhou`, 1–500 caracteres); o `comentario` fica só para o texto humano, como diz o contrato. (2) O SQL valida o conteúdo e o parecer além do validador do servidor (defesa em profundidade). (3) `gravar_conteudo` e `gravar_parecer` exigem a execução do agente certo, concluída e ligada à mesma versão; o parecer aprovado exige sempre a execução do Revisor.
 
