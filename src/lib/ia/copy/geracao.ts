@@ -36,6 +36,7 @@ import {
   type MotivoVersao
 } from "@/lib/ia/copy/escrita";
 import type { ConteudoCopy, ParecerRevisor } from "@/lib/ia/copy/esquemas";
+import { MENSAGEM_LIMITE_CORRECOES, MENSAGEM_LIMITE_TENTATIVAS } from "@/lib/ia/copy/interface";
 import { instrucoesCopywriter, instrucoesRevisor, type MarcaInstrucoes } from "@/lib/ia/copy/instrucoes";
 import { pedidoCopywriter, pedidoRevisor, type PedidoIA } from "@/lib/ia/copy/pedidos";
 import { planearReserva, tokensDoPedido, tokensRevisorPiorCaso } from "@/lib/ia/copy/reserva";
@@ -165,13 +166,13 @@ export const ERROS_GERACAO = {
   grupo: { codigo: "grupo_nao_encontrado", mensagem: "Não encontrámos a versão a corrigir.", acao: "Recarregue a página.", tentarDeNovo: false },
   limiteCorrecoes: {
     codigo: "limite_correcoes",
-    mensagem: "Já usou as 3 correções. Aprove ou rejeite esta versão.",
+    mensagem: MENSAGEM_LIMITE_CORRECOES,
     acao: "Aprove ou rejeite a versão atual.",
     tentarDeNovo: false
   },
   limiteTentativas: {
     codigo: "limite_tentativas",
-    mensagem: "Já usou as 2 novas tentativas desta geração.",
+    mensagem: MENSAGEM_LIMITE_TENTATIVAS,
     acao: "Reveja a oferta e comece uma geração nova.",
     tentarDeNovo: false
   },
@@ -228,6 +229,56 @@ function pedidoIdDe(valor: unknown): string | null {
     if (typeof id === "string" && id) return id.slice(0, 200);
   }
   return null;
+}
+
+/**
+ * Instruções do Copywriter e reserva da geração (pura). Usada pela geração e pela
+ * pré-visualização do botão ("≈ $X", máximo autorizado), para que os dois valores coincidam.
+ */
+export function planoDaGeracao(
+  dados: DadosGeracao,
+  contexto: ContextoMercado,
+  correcao: { comentario: string; conteudoAnterior: ConteudoCopy | null } | null = null
+) {
+  const instrucoes = instrucoesCopywriter({
+    produto: dados.produto,
+    oferta: dados.oferta,
+    marca: dados.marca,
+    preferencias: dados.preferencias.map((p) => p.texto),
+    correcao,
+    contexto
+  });
+  const entradaRevisor = { produto: dados.produto, oferta: dados.oferta, marca: dados.marca, contexto };
+  const plano = planearReserva(tokensDoPedido(instrucoes), tokensRevisorPiorCaso(entradaRevisor));
+  return { instrucoes, entradaRevisor, plano };
+}
+
+/** O que o utilizador vê antes de carregar em "Gerar textos" (resumo do botão, princípio 7). */
+export type PrevisaoGeracao = {
+  /** Bloqueio financeiro (margem ≤ 0): a geração não corre e nada é gasto. */
+  bloqueio: string | null;
+  avisos: string[];
+  /** Custo típico estimado (≈). */
+  estimadoUsd: number;
+  /** Máximo autorizado (reserva ao preço conservador): nunca se gasta mais do que isto. */
+  maximoUsd: number;
+  /** A reserva cabe no limite por execução. */
+  cabe: boolean;
+  motivo: string | null;
+};
+
+/** Pré-visualização de uma geração inicial (pura, sem escrita e sem IA). */
+export function previsaoGeracao(dados: DadosGeracao, contexto: ContextoMercado = CONTEXTO_PADRAO): PrevisaoGeracao {
+  const v = verificarOferta(dados.produto, dados.oferta);
+  const { plano } = planoDaGeracao(dados, contexto);
+  return {
+    bloqueio: v.bloqueio,
+    avisos: v.avisos,
+    estimadoUsd: plano.estimadoUsd,
+    maximoUsd: plano.totalUsd,
+    cabe: plano.cabe,
+    motivo: plano.cabe ? null : plano.motivo ?? "Reserva acima do limite."
+  };
 }
 
 /** Resultado de um pedido repetido (mesma chave): devolve o estado guardado, sem chamar a IA. */
@@ -294,16 +345,7 @@ export async function gerarCopy(pedido: PedidoGeracao, deps: DependenciasGeracao
     pedido.motivo === "correcao"
       ? { comentario: textoDaCorrecao(pedido.comentario, anterior), conteudoAnterior: anterior?.conteudo ?? null }
       : null;
-  const instrucoes = instrucoesCopywriter({
-    produto: dados.produto,
-    oferta: dados.oferta,
-    marca: dados.marca,
-    preferencias: dados.preferencias.map((p) => p.texto),
-    correcao,
-    contexto
-  });
-  const entradaRevisor = { produto: dados.produto, oferta: dados.oferta, marca: dados.marca, contexto };
-  const plano = planearReserva(tokensDoPedido(instrucoes), tokensRevisorPiorCaso(entradaRevisor));
+  const { instrucoes, entradaRevisor, plano } = planoDaGeracao(dados, contexto, correcao);
   if (!plano.cabe) return falha(422, ERROS_GERACAO.reserva(plano.motivo ?? "Reserva acima do limite."));
 
   // 5. Configuração (antes de qualquer escrita).

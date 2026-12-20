@@ -9,10 +9,18 @@ vi.mock("@/lib/supabase/servidor", () => ({
   clienteSupabaseServidor: async () => ({}),
   utilizadorAutenticado: async () => null
 }));
-vi.mock("@/lib/ia/copy/servidor", () => ({ dependenciasGeracao: () => { chamadas.deps++; return { ok: false, motivo: "x" }; } }));
-vi.mock("@/lib/ia/copy/geracao", () => ({ gerarCopy: async () => { chamadas.gerar++; return { ok: false }; } }));
+vi.mock("@/lib/ia/copy/servidor", () => ({
+  dependenciasGeracao: () => { chamadas.deps++; return { ok: false, motivo: "x" }; },
+  disponibilidadeIA: () => { chamadas.deps++; return { disponivel: false, motivo: "x", acao: "x" }; }
+}));
+vi.mock("@/lib/ia/copy/geracao", async (original) => ({
+  ...(await original<typeof import("@/lib/ia/copy/geracao")>()),
+  gerarCopy: async () => { chamadas.gerar++; return { ok: false }; },
+  previsaoGeracao: () => { chamadas.gerar++; return null; }
+}));
 vi.mock("@/lib/ia/copy/leitura", () => ({
   listarVersoes: async () => { chamadas.listar++; return []; },
+  carregarDados: async () => { chamadas.listar++; return null; },
   versaoPorId: async () => { chamadas.versao++; return null; }
 }));
 vi.mock("@/lib/ia/copy/decisao", () => ({ executarDecisao: async () => { chamadas.decisao++; return { ok: false }; } }));

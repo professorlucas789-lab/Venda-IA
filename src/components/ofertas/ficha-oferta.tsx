@@ -11,6 +11,7 @@ import { apagarOferta } from "@/lib/use-produtos";
 import { formatarNumeroAngola, linkWhatsApp } from "@/lib/whatsapp";
 import { BotaoCopiar } from "@/components/ui/botao-copiar";
 import { AvisoMeta, ListaAlertas } from "@/components/ofertas/avisos";
+import { TextosIA } from "@/components/ia/textos-ia";
 import type { Oferta, Produto } from "@/types";
 
 function BlocoTexto({ titulo, texto, testId }: { titulo: string; texto: string; testId: string }) {
@@ -126,6 +127,16 @@ export function FichaOferta({ produto, oferta }: { produto: Produto; oferta: Ofe
         ) : (
           <p className="text-sm text-muted">Sem objeções registadas. Edite a oferta para criar o guião de respostas.</p>
         )}
+      </section>
+
+      <section className="grid grid-cols-1 gap-4 rounded-3xl border border-border bg-panel p-5 sm:p-6" data-testid="secao-textos-ia">
+        <div>
+          <h2 className="text-lg font-semibold">Textos com IA</h2>
+          <p className="mt-1 text-sm text-muted">
+            O Copywriter escreve e o Revisor verifica. Nada é publicado: aprova, pede correção ou rejeita.
+          </p>
+        </div>
+        <TextosIA ofertaId={oferta.id} />
       </section>
 
       <section className="grid gap-3 rounded-3xl border border-border bg-panel p-5 sm:p-6">

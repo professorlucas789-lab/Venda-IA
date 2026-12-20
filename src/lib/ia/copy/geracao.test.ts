@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { BaseSimulada } from "@/lib/ia/copy/base-simulada";
 import { chaveDerivada } from "@/lib/ia/copy/chaves";
 import { executarDecisao } from "@/lib/ia/copy/decisao";
-import { gerarCopy, MOTIVO_INTERROMPIDO, type DadosGeracao, type DependenciasGeracao, type RespostaIA } from "@/lib/ia/copy/geracao";
+import { gerarCopy, MOTIVO_INTERROMPIDO, previsaoGeracao, type DadosGeracao, type DependenciasGeracao, type RespostaIA } from "@/lib/ia/copy/geracao";
 import type { PedidoIA } from "@/lib/ia/copy/pedidos";
 import { respostaSimulada } from "@/lib/ia/copy/simulado";
 import { MENSAGEM_PREJUIZO } from "@/lib/ia/copy/verificacao";
@@ -474,5 +474,25 @@ describe("1B3.5 — T11: decisões e \"lembrar\"", () => {
     if (!g.ok) throw new Error("devia ter gerado");
     const r = await executarDecisao({ userId: USER, entregavelId: g.entregavel.id, decisao: { decisao: "aprovar", comentario: null, lembrar: false, chave: CHAVE2 } }, depsDecisao());
     expect(r).toMatchObject({ ok: false, status: 409 });
+  });
+});
+
+describe("1B4.1 — pré-visualização do botão", () => {
+  it("o máximo autorizado é igual à soma das reservas que a geração faz", async () => {
+    const prev = previsaoGeracao(dados);
+    respostasIA = [resposta(COPY_OK), REVISOR_OK];
+    const g = await gerarCopy(pedido, deps());
+    expect(g.ok).toBe(true);
+    const reservado = base.execucoes.reduce((s, e) => s + e.reservado, 0);
+    expect(prev.maximoUsd).toBeCloseTo(reservado, 10);
+    expect(prev).toMatchObject({ bloqueio: null, cabe: true, motivo: null });
+    expect(prev.estimadoUsd).toBeGreaterThan(0);
+    expect(prev.estimadoUsd).toBeLessThan(prev.maximoUsd);
+  });
+
+  it("margem ≤ 0 → bloqueio na pré-visualização (sem pedidos)", () => {
+    const prev = previsaoGeracao({ ...dados, oferta: { ...oferta, precoOferta: 1000 } });
+    expect(prev.bloqueio).toBe(MENSAGEM_PREJUIZO);
+    expect(pedidosIA).toHaveLength(0);
   });
 });

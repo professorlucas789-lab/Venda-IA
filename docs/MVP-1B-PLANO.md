@@ -242,3 +242,26 @@ Qualidade: `npm run check` → lint e typecheck sem erros, **492 testes** (30 fi
 **Etapa 1B3 concluída.** Próximo: 1B4 (interface). A 1B0 (chave de testes com limite próprio) continua pendente do PO e é precisa antes da 1B6.
 
 Notas: (1) Tempos limite: Copywriter 75 s e Revisor 35 s, sem repetições automáticas do SDK, dentro dos 120 s da função (HIPÓTESE até medir na 1B6). (2) Um erro 429/529 da Anthropic aparece com "tente de novo" (503); o caso 529 foi verificado com o erro gerado como o SDK o gera (`APIError.generate`). (3) "Interromper" marca a versão como `falhou`; a geração em curso para no passo seguinte e o custo já gasto fica registado.
+
+## 10. Resultado da etapa 1B4 (21/12/2026, nesta sessão, sem rede e sem bases remotas)
+
+**Como foi testado:** sem utilizador de teste nem chave secreta neste contentor, o Playwright com sessão não pode correr aqui. A verificação foi feita em três camadas: (1) lógica pura da interface (`src/lib/ia/copy/interface.ts`, testes `interface.test.ts`); (2) o painel renderizado em HTML (`painel-textos-ia.test.tsx`, como o `painel-limites`); (3) um harness local (fora do repositório) que renderiza o painel em 9 estados com o CSS real do build e mede a página no Chromium a 375 px. O fluxo completo no browser (`e2e/textos-ia.spec.ts`, só com a IA simulada) fica escrito e corre na 1B6.
+
+| Critério | Resultado | Evidência |
+|---|---|---|
+| 1B4.1 T13: um botão "Gerar textos (≈ $X)", máximo autorizado, avisos, 375 px | **PASS** (renderização e harness) · Playwright com sessão: **NÃO VERIFICADO** (1B6) | Rótulo "Gerar textos (≈ $0,09)", "Máximo autorizado: $0,41 por geração", avisos visíveis sem bloquear, bloqueio por prejuízo desativa o botão. O máximo mostrado é igual à soma das reservas que a geração faz (`geracao.test.ts`, mesma função `planoDaGeracao`). Harness: 9/9 estados com `scrollWidth = 375` |
+| 1B4.2 T5: Aprovar só em `aguarda_aprovacao`; rejeitar sem motivo recusado; finais sem botões | **PASS** (lógica e renderização) · Playwright: **NÃO VERIFICADO** (1B6) | `acoesDaVersao` testada nos 7 estados; "Rejeitar versão" desativado com o comentário vazio (e a rota recusa, `pedido-http.test.ts`); aprovado e rejeitado sem botões; botões desativados durante um pedido |
+| 1B4.3 Mensagem do limite de correções | **PASS** | Com 3 correções: "Já usou as 3 correções. Aprove ou rejeite esta versão." e sem "Pedir correção"; a mesma constante é usada pelo servidor (`ERROS_GERACAO.limiteCorrecoes`) |
+| 1B4.4 T10: textos por modelos (5A) iguais | **PASS** | `src/lib/copy.ts` e `copy.test.ts` sem alterações (`git diff` vazio); na ficha só foram acrescentadas linhas (0 removidas); a secção nova fica entre os textos por modelos e o link do WhatsApp |
+| 1B4.5 Erros com ação, nunca em silêncio | **PASS** (lógica e renderização) · Playwright: **NÃO VERIFICADO** (1B6) | `erroDaResposta`: mensagem e ação do servidor; sem corpo útil → mensagem com ação (401, 5xx, outros); sem rede → "Sem ligação ao VendaFlow."; erro ao carregar com "Tentar de novo"; IA indisponível explicada junto do botão; versão falhada com o motivo |
+
+Correção feita durante a verificação: com uma palavra muito longa sem espaços, as grelhas CSS alargavam até 1022 px a 375 px. Passaram a `grid-cols-1` (coluna `minmax(0, 1fr)`); depois da correção, 9/9 estados a 375 px.
+
+Qualidade: `npm run check` → lint e typecheck sem erros, **536 testes** (32 ficheiros; antes 492); `npm run build` sem erros; chaves ausentes de `.next/static` (0 ficheiros com `SUPABASE_SECRET_KEY`, `sk-ant-` ou `IA_MODO`). O `next-env.d.ts` foi reposto.
+
+O que mudou:
+- `GET /api/entregaveis` devolve também `previsao` (estimativa, máximo, avisos, bloqueio) e `ia` (disponibilidade). Continua só com leituras.
+- `planoDaGeracao` é usada pela geração e pela pré-visualização.
+- Componentes: `src/components/ia/painel-textos-ia.tsx` (apresentação) e `textos-ia.tsx` (pedidos HTTP, uma chave por clique, atualização a cada 4 s enquanto há uma geração em curso, Interromper).
+
+**Etapa 1B4 concluída no código.** As partes marcadas NÃO VERIFICADO correm no browser real na 1B6. Decisão a tomar antes da 1B6 (HIPÓTESE): o `e2e/textos-ia.spec.ts` precisa de `IA_MODO=simulado` no ambiente testado. Como a geração simulada também usa as funções da base (precisa da `SUPABASE_SECRET_KEY` de testes), só pode correr no Preview, antes do teste real com a chave da 1B0, ou numa publicação do Preview separada.

@@ -44,3 +44,22 @@ export function dependenciasGeracao(sessao: SupabaseClient): ConfiguracaoGeracao
     }
   };
 }
+
+/** A geração pode correr neste ambiente? (mostrado antes do clique; não cria clientes nem gasta nada) */
+export type DisponibilidadeIA = { disponivel: true; modo: "real" | "simulado" } | { disponivel: false; motivo: string; acao: string };
+
+export function disponibilidadeIA(): DisponibilidadeIA {
+  const modo = modoIA(process.env);
+  if (!modo.ok) return { disponivel: false, motivo: modo.motivo, acao: "Corrija a configuração do servidor." };
+  if (modo.modo === "real" && !chaveIAConfigurada()) {
+    return { disponivel: false, motivo: "A chave da IA ainda não está configurada.", acao: "Veja o passo 1 na página Assistente de IA." };
+  }
+  if (!adminConfigurado()) {
+    return {
+      disponivel: false,
+      motivo: "O registo de custos da IA não está configurado neste ambiente.",
+      acao: "É preciso configurar a chave secreta do Supabase na Vercel."
+    };
+  }
+  return { disponivel: true, modo: modo.modo };
+}
