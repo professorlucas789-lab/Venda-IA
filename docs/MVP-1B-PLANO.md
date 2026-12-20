@@ -159,6 +159,7 @@ Contrato e `CLAUDE.md` atualizados (roadmap, "Onde está cada coisa", correção
 | D-1B-6 | Coerência produto/oferta (11.6) | a) verificar em `criar_versao` · b) deixar como está | **a** | Impede um entregável ligado a uma oferta de outro produto |
 | D-1B-7 | Teste real antes do merge | a) Preview com chave de testes (precisa da 1B0) · b) só simulado + 1 geração em produção | **a** | D-1A-12 já aprovou; evita que a 1.ª geração real seja em produção |
 | D-1B-8 | `entregaveis.execucao_id` (MVP-0, sem uso) | a) deixar · b) remover | **a** | Remover é destrutivo e não traz benefício agora; registar no backlog |
+| D-1B-9 (nova, 21/12, **por aprovar**) | `execucoes.entregavel_id` com ou sem chave estrangeira | a) **sem** chave estrangeira; coerência garantida por `ligar_execucao_entregavel` · b) `references entregaveis on delete set null` (contrato 2.2) · c) b + abrir exceção no trigger de imutabilidade das execuções | **a** | Com b, apagar uma oferta apaga as versões em cascata e tenta pôr `entregavel_id = null` em execuções concluídas: o trigger `execucoes_imutavel_se_final` recusa (`execucao_final_imutavel`, provado na réplica) e a oferta deixa de se poder apagar. c mexe num trigger financeiro auditado. Com a, a execução guarda o id como histórico do custo |
 
 ---
 
@@ -178,3 +179,20 @@ Contrato e `CLAUDE.md` atualizados (roadmap, "Onde está cada coisa", correção
 Réplica local → `vendaflow-testes` → Preview → produção. Autorizações separadas: (1) aprovação deste plano; (2) cada push; (3) cada migração em testes e em produção; (4) cada teste real com custo; (5) o push para o `main`.
 
 Próximo passo depois da aprovação: **1B1 na réplica local** (sem escrita em bases remotas) e, em paralelo, a 1B0 pelo PO.
+
+---
+
+## 7. Resultado da etapa 1B1 na réplica local (21/12/2026)
+
+Migração `supabase/migrations/20261221120000_entregaveis_escrita_servidor.sql`; verificação `supabase/verificacao/EBW_escrita_servidor_verificacao.sql` (68 testes, escritas sempre desfeitas); reversão `supabase/verificacao/EBW_escrita_servidor_reversao.sql`. Réplica `vf_1b1` = cópia da `vf_ebp` (esquema da produção depois da E-b).
+
+| Critério | Resultado | Evidência |
+|---|---|---|
+| 1B1.1 | **PASS** | Antes (`vf_ebp`): `PASS=2 FAIL=5` (só as linhas de permissões que já existiam). Migração aplicada 2 vezes sem erro (idempotente). Depois: `PASS=68 FAIL=0`; 0 linhas de teste deixadas |
+| 1B1.2 | **PASS** | EB 74/0; EBP 18/0; EP 12/0; paridade C 29/29 numa cópia descartável sem gasto (na réplica normal dá 11 PASS e 18 NÃO VERIFICADO, igual antes e depois, porque há gasto real no mês); DP 9/2 (esperado desde a E-a) |
+| Reversão | **PASS** | Numa cópia: 0 funções e 0 colunas restantes; EBW volta a 2/5; EB 74/0; reaplicar → 68/0 |
+| D-1B-9 | Prova | Com a chave estrangeira `on delete set null` (num ensaio desfeito), apagar a oferta dá `execucao_final_imutavel` |
+| 1B1.3–1B1.6 | Por fazer | `vendaflow-testes`, com autorização |
+
+Notas: (1) `motivo_falha` é uma coluna nova (motivo técnico da versão `falhou`, 1–500 caracteres); o `comentario` fica só para o texto humano, como diz o contrato. (2) O SQL valida o conteúdo e o parecer além do validador do servidor (defesa em profundidade). (3) `gravar_conteudo` e `gravar_parecer` exigem a execução do agente certo, concluída e ligada à mesma versão; o parecer aprovado exige sempre a execução do Revisor.
+
