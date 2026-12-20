@@ -201,3 +201,23 @@ Migração `supabase/migrations/20261221120000_entregaveis_escrita_servidor.sql`
 
 Notas: (1) `motivo_falha` é uma coluna nova (motivo técnico da versão `falhou`, 1–500 caracteres); o `comentario` fica só para o texto humano, como diz o contrato. (2) O SQL valida o conteúdo e o parecer além do validador do servidor (defesa em profundidade). (3) `gravar_conteudo` e `gravar_parecer` exigem a execução do agente certo, concluída e ligada à mesma versão; o parecer aprovado exige sempre a execução do Revisor.
 
+
+---
+
+## 8. Resultado da etapa 1B2 (21/12/2026, nesta sessão, sem rede e sem bases remotas)
+
+Módulos novos em `src/lib/ia/copy/`: `contexto.ts` (único sítio com o país, a língua e a moeda), `esquemas.ts` (tipos `ConteudoCopy` e `ParecerRevisor`, limites, esquemas JSON da saída), `validacao.ts` (validadores alinhados com o SQL da 1B1, leitura das respostas da API, `montarParecer`), `revisor-regras.ts` (camada 1), `instrucoes.ts` (modelos do Copywriter e do Revisor), `reserva.ts` (estimativa e reserva), `pedidos.ts` (corpo dos pedidos, tipado com o SDK). 102 testes novos em 6 ficheiros.
+
+| Critério | Resultado | Evidência |
+|---|---|---|
+| 1B2.1 | **PASS** | `validacao.test.ts`: T1 (mínimos, máximos, emoji contado como 1 carácter, campos extra ignorados) e T2 (16 casos de conteúdo inválido, JSON inválido, JSON que não é objeto, `max_tokens`, `refusal`, outro `stop_reason`), todos com motivo em português. Paridade com o SQL na réplica `vf_1b1`: 37/38 iguais; a diferença é intencional (texto só com quebra de linha: o servidor recusa, a base aceita; o servidor é mais exigente) |
+| 1B2.2 | **PASS** | `revisor-regras.test.ts`: termo de risco, regra extra de suplemento, palavra proibida (sem distinguir maiúsculas nem acentos, palavra inteira, expressões) e preço divergente reprovam, com o campo; texto limpo dá 0 falhas; extração de valores em 8 formatos ("12 500 Kz", "12.500 Kz", "Kz 9 900", espaço fino, decimais, "kwanzas") |
+| 1B2.3 | **PASS** | `contexto.test.ts`: 7 contextos diferentes recusados com "Por agora só Angola (pt-AO, Kz)."; `formatarMoeda` = `Intl.NumberFormat(idioma, { style: "currency", currency: moeda })` ("12 500 Kz", "3 333,33 Kz"); as instruções usam a língua e o país vindos da configuração |
+| 1B2.4 | **PASS** | `reserva.test.ts`: fronteiras (total = $0,50 cabe; $0,50001 não cabe; um pedido sozinho acima de $0,50 nunca cabe); caso real (oferta típica + Revisor no pior caso): Copywriter $0,26396 + Revisor $0,14611 = **$0,41007** (contrato: ≈ $0,42); estimativa típica **$0,086** (contrato: ≈ $0,08); dados de 40 000 caracteres são recusados antes de chamar a IA |
+| 1B2.5 | **PASS** | `grep -rniE "angola|\bkz\b|portugu[eê]s" src/lib/ia/copy --include=*.ts` sem testes: 5 linhas, todas em `contexto.ts`; 0 fora dele |
+| 1B2.6 | **PASS** | Tipos do SDK 1.20.0 em `node_modules`: `OutputConfig.effort` e `OutputConfig.format` (`json_schema`) existem nos dois endpoints; **`fallbacks` só existe no endpoint beta** (`BetaFallbacksParam = Array<BetaFallbackParam> \| 'default'`, cabeçalho `server-side-fallback-2026-07-01`). `pedidos.ts` é tipado com `Anthropic.Beta.Messages.MessageCreateParamsNonStreaming`; o typecheck passa, e um `@ts-expect-error` prova que `fallbacks` no endpoint normal é recusado |
+| Qualidade | **PASS** | `npm run check`: lint e typecheck sem erros, 421 testes (319 antigos + 102 novos); `npm run build` sem erros |
+
+**Etapa 1B2 concluída.** Próximo: 1B3 (rotas do servidor). A 1B0 (chave de testes com limite próprio) continua pendente do PO e é precisa antes da 1B6.
+
+Notas: (1) Consequência da 1B2.6 para a 1B3: as chamadas usam `client.beta.messages` com `betas: ["server-side-fallback-2026-07-01"]`. (2) O resultado do parecer é sempre calculado pelo servidor (`montarParecer`), nunca copiado da IA. (3) O Revisor (IA) que reprova sem motivos é tratado como resposta inválida. (4) A estimativa de tokens usa 1 token por 3 caracteres, por excesso; o valor real mede-se na 1B6.
