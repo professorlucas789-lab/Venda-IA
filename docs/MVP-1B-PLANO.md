@@ -325,3 +325,5 @@ Observações novas (backlog, não bloqueiam): (1) o Copywriter escreve com a gr
 
 Observações (não bloqueiam): (1) o produto está como "Infoproduto", mas as provas falam de entrega física (dados introduzidos pelo PO); (2) os textos misturam "você" e "tu" e usam a grafia do Brasil, o que confirma a necessidade da regra da grafia de Angola antes da 1B8.
 
+Correção depois de ler a base e o código (27/12/2026, só leitura): (a) a oferta "Teste AP4" tem `pagamento_na_entrega = true`. A reprovação da 1B7.5 foi um **falso positivo**: os 9 motivos do Revisor são sobre o pagamento na entrega, mas `instrucoesRevisor` (`src/lib/ia/copy/instrucoes.ts`) não lhe envia esse campo, que o Copywriter recebe. Pode repetir-se em qualquer oferta com pagamento na entrega; correção no backlog, antes da 1B8. (b) O produto está agora como `fisico` na base. (c) No texto gravado da versão 1 há "você" e a grafia do Acordo de 1990 ("direto"), mas não se encontrou "tu"; a mistura "você"/"tu" foi vista na 1B6.2.
+
