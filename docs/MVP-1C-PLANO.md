@@ -1,6 +1,6 @@
 # MVP-1C — Plano e critérios (proposta de oferta com IA)
 
-VendaFlow AI · 27/12/2026 · Estado: **POR APROVAR** pelo PO
+VendaFlow AI · 27/12/2026 · Estado: **APROVADO** pelo PO a 27/12/2026 ("Aprovo plano e push"; D-1C-1 a D-1C-6 na opção recomendada) · 1C1 concluída
 
 > Hierarquia: [`PRD-V2.md`](PRD-V2.md) → [`MVP-1A-CONTRATO.md`](MVP-1A-CONTRATO.md) → [`MVP-1B-PLANO.md`](MVP-1B-PLANO.md) (concluído) → este plano → código.
 > Este plano não implementa nada. Cada push, cada teste real com custo e a publicação em produção precisam de autorização própria.
@@ -33,7 +33,7 @@ Origem: sugestão do PO de 19/12/2026 (backlog) e D-1B-1 (a).
 | Público e restrições | Sugere melhorias em texto, com "Copiar" | Altera o produto, se quiser |
 | Preço, quantidade, pagamento na entrega, WhatsApp | **Não mexe** | Define-os |
 
-## 4. Decisões por aprovar
+## 4. Decisões (aprovadas a 27/12/2026, na opção recomendada)
 
 | # | Decisão | Opções | Recomendação | Porquê |
 |---|---|---|---|---|
@@ -123,3 +123,20 @@ Preço e kits pela IA; pesquisa de mercado e concorrentes; alterar o produto aut
 2. Antes da 1C4: reativar o `vendaflow-testes`, se estiver em pausa, e confirmar que a chave de testes do Preview não expirou.
 3. Para a 1C4.2: um utilizador de testes no `vendaflow-testes`. A palavra-passe não passa pelo chat; o modo de correr os testes combina-se nessa etapa.
 4. Antes da 1C5: um produto verdadeiro registado em produção.
+
+## 10. Resultado da etapa 1C1 (27/12/2026, sem rede, sem bases remotas e sem custo de IA)
+
+Módulos novos em `src/lib/ia/oferta/`: `esquema.ts`, `validacao.ts`, `regras.ts`, `instrucoes.ts`, `reserva.ts` (e `dados-teste.ts`, só para testes). Em `src/lib/ia/copy/`, `validacao.ts` e `revisor-regras.ts` passaram a exportar funções que já existiam; o comportamento é o mesmo e os testes antigos não mudaram.
+
+| # | Resultado | Evidência |
+|---|---|---|
+| 1C1.1 | **PASS** | 14 casos inválidos, mais JSON inválido, `max_tokens`, `refusal` e fim inesperado, com motivo em português |
+| 1C1.2 | **PASS** | Proposta no tamanho máximo aceite por `validarDadosOferta`; o tamanho conta-se como no formulário (um emoji vale 2) |
+| 1C1.3 | **PASS** | Termos de risco, palavras proibidas, valores em Kz e números sem origem, em algarismos ou por extenso |
+| 1C1.4 | **PASS** | Testes das instruções; `grep`: país, língua, moeda e regras de grafia só em `contexto.ts` |
+| 1C1.5 | **PASS** | Produto com todos os campos no máximo do formulário cabe em $0,50; acima do limite é recusado antes da chamada |
+| Qualidade | **PASS** | `npm run check` e `npm run build` sem erros; 587 testes (541 antigos sem alterações + 46 novos). Quatro defeitos introduzidos de propósito: todos detetados, o do tamanho com emojis só depois de se acrescentar um teste |
+
+Acrescentado além do critério 1C1.3, por causa do risco da secção 2: as regras também assinalam **compromissos** que não estão nos dados do produto (garantia, troca, devolução, grátis ou bónus, desconto, entrega rápida, pagamento na entrega, escassez).
+
+Limites: (1) as regras assinalam, não bloqueiam; (2) um número que exista nos dados com outro sentido passa (8 horas no produto, "8 anos" na proposta); (3) a lista de compromissos não é exaustiva; (4) o pagamento na entrega é sempre assinalado se não estiver nos dados do produto, mesmo que o utilizador o ative na oferta.

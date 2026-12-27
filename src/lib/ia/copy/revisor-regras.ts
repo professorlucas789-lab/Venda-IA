@@ -26,8 +26,11 @@ export type EntradaRegras = {
   contexto: ContextoMercado;
 };
 
+/** Texto de um campo, com o nome usado nos avisos. */
+export type CampoTexto = { campo: string; texto: string };
+
 /** Minúsculas e sem acentos, para comparar palavras. */
-function normalizar(s: string): string {
+export function normalizar(s: string): string {
   return s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
 
@@ -36,7 +39,11 @@ function escaparRegex(s: string): string {
 }
 
 export function verificarTermosRisco(conteudo: ConteudoCopy, tipo: TipoProduto): FalhaTermoRisco[] {
-  return camposDoConteudo(conteudo).flatMap(({ campo, texto }) =>
+  return termosRiscoNosCampos(camposDoConteudo(conteudo), tipo);
+}
+
+export function termosRiscoNosCampos(campos: readonly CampoTexto[], tipo: TipoProduto): FalhaTermoRisco[] {
+  return campos.flatMap(({ campo, texto }) =>
     detetarTermosRisco(texto, tipo).map((t) => ({ campo, encontrado: t.encontrado, motivo: t.motivo }))
   );
 }
@@ -46,6 +53,13 @@ export function verificarPalavrasProibidas(
   conteudo: ConteudoCopy,
   palavras: readonly string[]
 ): FalhaPalavraProibida[] {
+  return palavrasProibidasNosCampos(camposDoConteudo(conteudo), palavras);
+}
+
+export function palavrasProibidasNosCampos(
+  campos: readonly CampoTexto[],
+  palavras: readonly string[]
+): FalhaPalavraProibida[] {
   const limpas = [...new Set(palavras.map((p) => p.trim()).filter(Boolean))];
   if (limpas.length === 0) return [];
   const regras = limpas.map((palavra) => ({
@@ -53,7 +67,7 @@ export function verificarPalavrasProibidas(
     padrao: new RegExp(`(?<![\\p{L}\\p{N}])${escaparRegex(normalizar(palavra))}(?![\\p{L}\\p{N}])`, "u")
   }));
   const falhas: FalhaPalavraProibida[] = [];
-  for (const { campo, texto } of camposDoConteudo(conteudo)) {
+  for (const { campo, texto } of campos) {
     const t = normalizar(texto);
     for (const r of regras) {
       if (r.padrao.test(t)) falhas.push({ campo, palavra: r.palavra });
@@ -64,9 +78,9 @@ export function verificarPalavrasProibidas(
 
 // Número com milhares separados por espaço, ponto ou espaço fino ("12 500", "12.500") ou sem
 // separador ("12500"), com casas decimais opcionais depois de vírgula ("12 500,00").
-const NUMERO = String.raw`\d{1,3}(?:[ .\u00a0\u202f]\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?`;
+export const NUMERO = String.raw`\d{1,3}(?:[ .\u00a0\u202f]\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?`;
 
-function lerNumero(s: string): number {
+export function lerNumero(s: string): number {
   const [inteiro, decimal] = s.split(",");
   const n = Number(inteiro.replace(/[ .\u00a0\u202f]/g, ""));
   return decimal ? n + Number(decimal) / 10 ** decimal.length : n;

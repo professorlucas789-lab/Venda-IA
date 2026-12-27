@@ -16,7 +16,7 @@ import {
 
 type Objeto = Record<string, unknown>;
 
-function eObjeto(v: unknown): v is Objeto {
+export function eObjeto(v: unknown): v is Objeto {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
@@ -120,14 +120,14 @@ export const MOTIVO_CORTADA =
 export const MOTIVO_RECUSA = "A IA recusou escrever estes textos. Reveja a promessa e as provas do produto e tente de novo.";
 export const MOTIVO_JSON = "A resposta da IA não veio no formato esperado (JSON inválido).";
 
-function verificarFim(r: RespostaIA): string | null {
+export function verificarFim(r: RespostaIA): string | null {
   if (r.stopReason === "max_tokens") return MOTIVO_CORTADA;
   if (r.stopReason === "refusal") return MOTIVO_RECUSA;
   if (r.stopReason !== "end_turn") return `A resposta da IA terminou de forma inesperada (${r.stopReason ?? "sem motivo"}).`;
   return null;
 }
 
-function lerJson(texto: string): Interpretacao<unknown> {
+export function lerJson(texto: string): Interpretacao<unknown> {
   try {
     return { ok: true, valor: JSON.parse(texto) as unknown };
   } catch {
