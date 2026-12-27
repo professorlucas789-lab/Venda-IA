@@ -1029,3 +1029,161 @@ Resultam de cruzar a deliberação com o código. Nenhum fica decidido aqui.
 | Migrações 1 e 2 | **NÃO AUTORIZADAS** |
 
 O PRD-V2 não muda: fases, 9 departamentos, 21 agentes, VendaFlow Brain, investigação comercial, pesquisa de produtos, análise de concorrentes, ofertas, anúncios, monitorização e fluxo estratégico. As decisões reforçam a segurança transversal do sistema.
+
+## 16. Auditoria de T1 — Integridade do histórico entre migrações
+
+> Estado: **PROPOSTA — AGUARDA APROVAÇÃO FORMAL DO PROPRIETÁRIO** (MVP-1C-D14, 27/12/2026). **T1 não está resolvido.** T2 a T5 não são tratados aqui.
+> As secções 1 a 15 ficam intactas. Esta secção não contém SQL e não autoriza nenhuma migração.
+> **CONFIRMADO** = lido no código, nas migrações ou no catálogo de produção (consulta só de leitura a metadados, sem dados, 27/12/2026). **HIPÓTESE** = regra geral do PostgreSQL ou dedução, por testar neste projeto. A base de testes está NÃO VERIFICADA nesta etapa.
+
+**Pergunta:** como preservar os atos comerciais da migração 1 enquanto a proteção contra eliminação não estiver ativa?
+
+### 16.1 Relações e cascatas existentes (CONFIRMADO em produção)
+
+| Tabela | Aponta para | Ao apagar o destino |
+|---|---|---|
+| `ofertas` | `produtos` | CASCADE |
+| `entregaveis` | `produtos` e `ofertas` | CASCADE nas duas |
+| `decisoes_entregaveis` | `entregaveis` | CASCADE |
+| `entregaveis.execucao_id` | `execucoes` | SET NULL |
+| `entregaveis.revisor_execucao_id` | `execucoes` | NO ACTION |
+| `execucoes_eventos` | `execucoes` | NO ACTION |
+| As 8 tabelas (`user_id`) | `auth.users` | CASCADE |
+
+- **Relação indireta:** produto → ofertas → textos → decisões. Um só DELETE percorre os quatro níveis.
+- **Sem chave estrangeira:** `execucoes.entregavel_id` (D-1B-9), `decisoes_entregaveis.preferencia_id` e `grupo_id`.
+- **Imutabilidade parcial:** o trigger das decisões só atua em UPDATE; não trava a cascata.
+- **Permissões:** `authenticated` tem DELETE em `produtos`, `ofertas`, `preferencias` e `marcas`. Não tem em `entregaveis` nem em `decisoes_entregaveis`, e mesmo assim a cascata apaga-os.
+
+**Consequência:** retirar a permissão de DELETE e ativar o RLS numa tabela nova **não a protege** de uma ligação CASCADE.
+
+### 16.2 Fluxos de eliminação atuais (CONFIRMADO no código)
+
+| Fluxo | Onde | Tipo |
+|---|---|---|
+| Apagar produto | `apagarProduto`, `src/lib/use-produtos.ts:190` | Direto do navegador; o resto vai por cascata |
+| Apagar oferta | `apagarOferta`, `src/lib/use-produtos.ts:243` | Direto do navegador; o resto vai por cascata |
+| Limpar a cópia antiga do navegador | `apagarProdutosLocais` | Só `localStorage` |
+| Excluir conta | Não existe na aplicação | Só pela consola do Supabase ou por SQL |
+| Limpeza automática de dados | Não foi encontrada nenhuma | — |
+
+**Erros:** `mensagemDeErro` (`src/lib/supabase/mapeamento.ts:166`) não conhece o código `23503`, de eliminação recusada. O utilizador veria "Erro inesperado:" seguido do texto técnico em inglês. A lista não perde o registo, porque só é atualizada depois de a base confirmar.
+
+### 16.3 Avaliação da futura `atos_oferta`
+
+**Efeito da regra de eliminação na ligação à oferta:**
+
+| Regra | Apagar uma oferta com atos | Avaliação |
+|---|---|---|
+| CASCADE | Apaga os atos sem aviso | Contra H3.1 |
+| SET NULL | Altera o ato e perde a ligação. Se houver trigger de imutabilidade, a eliminação falha com um erro confuso (HIPÓTESE, pelo mesmo motivo que levou à D-1B-9) | Contra a imutabilidade |
+| RESTRICT | Recusa de imediato | Protege, mas pode impedir a exclusão da conta, porque não espera pelas outras cascatas (HIPÓTESE) |
+| **NO ACTION** | Recusa no fim da operação | Protege. Deve permitir excluir a conta, se os atos forem apagados na mesma operação (HIPÓTESE a testar) |
+| Sem ligação | Apaga a oferta; o ato fica | O ato sobrevive, mas pode ligar-se à oferta errada (16.4, B) |
+
+**Restantes pontos:**
+- **Produto:** o ato precisa também de ligação própria ao produto. A oferta pode mudar de produto, e então o produto original deixaria de estar protegido.
+- **Utilizador:** a ligação a `auth.users` segue a regra das outras 8 tabelas (CASCADE), até haver política de retenção.
+- **Instantâneo:** o ato guarda os dados comerciais completos da oferta e do produto. A ligação protege a existência; o instantâneo prova o conteúdo. São precisos os dois.
+- **Imutabilidade:** ninguém tem INSERT, UPDATE nem DELETE diretos, e um trigger recusa UPDATE. **Não** deve haver trigger que recuse DELETE: impediria a exclusão da conta.
+- **RLS:** o dono só lê os seus atos. As ações das chaves estrangeiras não passam pelo RLS, por isso a proteção tem de estar na ligação.
+- **Dono da oferta:** a função que grava tem de confirmar que a oferta e o produto são do utilizador. Senão, um ato alheio podia impedir outra pessoa de apagar a sua oferta.
+
+### 16.4 Comparação das alternativas
+
+| | A. Ligações que impedem apagar, desde a migração 1 | B. Instantâneos sem ligação | C. Proteção faseada (CASCADE primeiro, bloqueio depois) |
+|---|---|---|---|
+| Integridade | Alta: garantida pela base | Média: o ato sobrevive sem a oferta e os textos | **Nula no intervalo** |
+| Aplicação atual | Igual enquanto não houver atos; com atos, erro técnico | Igual | Igual |
+| Risco de eliminação | Nenhum para o que tem atos | Oferta, textos e decisões perdem-se | Os atos perdem-se sem aviso |
+| Arquivamento (H3) | Compatível: obriga a arquivar | Não protege a oferta, como H3 exige | Só depois da migração 2 |
+| RLS | Uma política de leitura | Igual a A | Igual a A |
+| Exclusão de contas | A testar | Os atos ficam órfãos se não houver ligação ao utilizador | Simples |
+| Reverter | Simples sem atos; recusada com atos | Simples | Duas mudanças de estrutura |
+| Depende da migração 2 | Não | Sim, para proteger a oferta | **Totalmente** |
+
+**Problema grave da B:** o id da oferta é criado no navegador e vai no ficheiro exportado. Apagar uma oferta e importar esse ficheiro recria-a **com o mesmo id** (CONFIRMADO em `mesclarRegistos` e no `upsert`). Os atos antigos ficariam ligados à oferta recriada e podiam parecer uma aprovação válida, contra H1.
+
+**A sozinha não chega:** assim que existir o primeiro ato, "Apagar" passa a dar um erro técnico, contra a salvaguarda operacional da 15.4.
+
+### 16.5 O intervalo entre as migrações
+
+| Pergunta | Resposta |
+|---|---|
+| Uma oferta recebe um ato antes da migração 2? | Com CASCADE, o ato fica desprotegido. Com NO ACTION, fica protegido desde a gravação |
+| O utilizador tenta apagar essa oferta? | CASCADE: apaga tudo. NO ACTION: a base recusa e nada se perde |
+| E se apagar o produto? | CASCADE: apaga tudo. NO ACTION: a operação inteira é recusada, incluindo as ofertas sem atos |
+| Como evitar apagar o histórico? | A ligação que impede apagar nasce com a tabela, antes do primeiro ato |
+| Como evitar um erro incompreensível? | Publicar antes a interface com "Arquivar" e a mensagem traduzida. Só depois permitir gravar atos |
+| A migração 1 pode ser aditiva sem mudar comportamentos? | **Sim, se nenhum ato puder ser gravado.** Com zero atos, a ligação não recusa nada. O contador e o arquivamento mexem nas tabelas atuais, mas não no que o utilizador vê |
+| É precisa uma etapa de compatibilidade? | **Sim**, entre a migração 1 e o primeiro ato |
+
+### 16.6 Solução recomendada: A + instantâneo, com a gravação fechada
+
+A base protege desde o início, e a **gravação de atos** só abre quando a interface estiver pronta.
+
+| Passo | Conteúdo | Efeito para o utilizador |
+|---|---|---|
+| **1. Migração 1** | Tabela com NO ACTION para oferta e produto, instantâneo, contadores e campos de arquivamento. As funções que gravam atos ficam **sem permissão de execução** para qualquer papel da aplicação | Nenhum |
+| **2. Compatibilidade** | Interface: "Arquivar", filtro de arquivados, mensagem para o `23503`, importação que respeita arquivados | Pode arquivar |
+| **3. Abertura** | Dar a permissão de execução às funções. Só depois de o passo 2 estar publicado e verificado | Pode registar revisões. A partir daqui, o que tem atos não se apaga |
+| **4. Migração 2** | Verificações ao gerar e aprovar; proteção das decisões antigas (H3.2) | Só gera e aprova com oferta aprovada |
+
+**Porque a permissão, e não só o código:** se a função estivesse disponível, uma sessão ou o servidor podiam gravar atos antes de a interface estar pronta. A permissão fecha essa via na base e tem reversão simples.
+
+**Mensagem proposta para a eliminação recusada:** "Esta oferta tem histórico comercial e não pode ser apagada. Pode arquivá-la."
+
+**Compatibilidade com o aprovado:**
+
+| Decisão | Resultado |
+|---|---|
+| H3 e salvaguarda 15.4 | Cumprida: a ligação existe na migração 1, mas só recusa alguma coisa depois do passo 3 |
+| H3.1 | Cumprida: a revisão fica protegida desde que é gravada |
+| H3.2 | Mantida na migração 2. Exceção positiva: se a oferta já tiver um ato, os seus textos e decisões também deixam de poder ser apagados |
+| Duas migrações | Mantidas, **com um passo intermédio** de permissões, com autorização própria |
+| Menor privilégio | Respeitado: nenhum papel escreve diretamente na tabela |
+
+### 16.7 Impacto na MVP-1B
+
+- **Passos 1 e 2:** nenhuma mudança em `criar_versao_entregavel`, `decidir_entregavel`, no Revisor nem nos custos.
+- **Passo 3:** os textos e as decisões de ofertas com atos ficam protegidos. Os outros continuam a apagar-se em cascata até à migração 2.
+- **Testes:** o caso "apagar o produto apaga as versões" (EBW, W9) continua válido sem atos. É preciso um caso novo com atos.
+- **Limpeza dos testes de browser:** hoje apaga os produtos de teste. Com atos, essa limpeza passa a ser recusada e tem de ser adaptada.
+
+### 16.8 Critérios verificáveis (só na base de testes, em Micro-PRD próprio)
+
+| # | Critério |
+|---|---|
+| T1-1 | Depois da migração 1, com zero atos, apagar oferta e produto funciona como antes |
+| T1-2 | Antes da abertura, nenhum papel da aplicação consegue gravar um ato |
+| T1-3 | Com um ato, apagar a oferta é recusado (`23503`); oferta, textos, decisões e atos ficam intactos |
+| T1-4 | O mesmo ao apagar o produto, incluindo o produto original de uma oferta que mudou de produto |
+| T1-5 | Gravar um ato e apagar a oferta ao mesmo tempo nunca deixa um ato sem oferta |
+| T1-6 | Outro utilizador não lê atos alheios nem os cria em ofertas alheias |
+| T1-7 | Excluir uma conta de teste com atos termina sem erro e sem registos órfãos |
+| T1-8 | A interface mostra a mensagem em português e a opção de arquivar |
+| T1-9 | A reversão da migração 1 funciona sem atos e recusa-se com atos |
+
+Se a T1-7 falhar, a ligação ao utilizador tem de ser redesenhada **antes** de qualquer ato em produção.
+
+### 16.9 Riscos residuais
+
+| # | Risco | Tratamento |
+|---|---|---|
+| 1 | A passagem à frente do passo 3 | Verificar T1-2 e T1-8 como condição da abertura |
+| 2 | Uma página antiga ainda aberta, ou uma versão anterior reposta, mostra o erro técnico | Os dados ficam protegidos; só a mensagem é má |
+| 3 | Quem administra a base pode apagar atos; `service_role` tem TRUNCATE nas tabelas mais antigas (CONFIRMADO) | Nenhuma permissão à `service_role` na tabela nova; rever as antigas noutra tarefa |
+| 4 | Excluir a conta apaga todo o histórico | Já acontece hoje com as decisões. Depende da política de retenção |
+| 5 | Dados pessoais no instantâneo não se podem corrigir nem apagar isoladamente | Guardar referências às provas; procedimento de eliminação definitiva pendente |
+| 6 | Criar as ligações bloqueia por momentos as gravações em `ofertas` e `produtos` | Aplicar sem uso ativo e com tempo limite |
+| 7 | Decisões antigas continuam apagáveis até à migração 2 | Aceite em H3.2; não apagar ofertas com textos aprovados até lá |
+
+### 16.10 Decisões pedidas ao proprietário (POR APROVAR)
+
+| # | Recomendação |
+|---|---|
+| T1 | Ligações NO ACTION e instantâneo desde a migração 1, com a gravação de atos fechada até haver arquivamento |
+| T1.1 | Um passo de abertura separado, entre as duas migrações, com autorização própria |
+| T1.2 | Excluir a conta apaga também os atos, como nas outras tabelas, até haver política de retenção |
+
+T2 a T5 continuam PENDENTES. A MVP-1C1 continua não aprovada; a MVP-1C2, a MVP-1C3 e as duas migrações continuam não autorizadas.
