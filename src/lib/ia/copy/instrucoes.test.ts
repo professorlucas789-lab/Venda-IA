@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CONTEXTO_PADRAO } from "@/lib/ia/copy/contexto";
+import { CONTEXTO_PADRAO, descreverContexto } from "@/lib/ia/copy/contexto";
 import { instrucoesCopywriter, instrucoesRevisor } from "@/lib/ia/copy/instrucoes";
 import { entradaCopywriter } from "@/lib/ia/copy/dados-teste";
 import { conteudoMaximo } from "@/lib/ia/copy/reserva";
@@ -67,5 +67,53 @@ describe("instruções do Revisor", () => {
     });
     expect(dados(i.mensagem)).toMatchObject({ tomDaMarca: "Próximo e alegre", oferta: { precoTotal: "25 000 Kz" } });
     expect(i.sistema).toContain("aprovado");
+  });
+});
+
+describe("1B7.7 — grafia de Angola e pagamento na entrega", () => {
+  function revisor(pagamentoNaEntrega: boolean) {
+    const e = entradaCopywriter();
+    return instrucoesRevisor({
+      conteudo: conteudoMaximo(),
+      produto: e.produto,
+      oferta: { ...e.oferta, pagamentoNaEntrega },
+      marca: e.marca,
+      contexto: CONTEXTO_PADRAO
+    });
+  }
+
+  it("Copywriter e Revisor recebem exatamente as mesmas regras de língua, vindas do contexto", () => {
+    const { regrasLingua } = descreverContexto(CONTEXTO_PADRAO);
+    expect(regrasLingua).toHaveLength(3);
+    const copywriter = instrucoesCopywriter(entradaCopywriter()).sistema;
+    for (const regra of regrasLingua) {
+      expect(copywriter).toContain(regra);
+      expect(revisor(true).sistema).toContain(regra);
+    }
+  });
+
+  it("as regras pedem a grafia anterior a 1990, o tratamento por você e poupam as citações", () => {
+    const texto = descreverContexto(CONTEXTO_PADRAO).regrasLingua.join("\n");
+    for (const p of ["1990", '"objectivo"', '"directo"', '"você"', '"tu"', "citações"]) expect(texto).toContain(p);
+  });
+
+  it("pagamento na entrega ativo: o Revisor recebe-o como condição confirmada", () => {
+    const i = revisor(true);
+    expect(dados(i.mensagem)).toMatchObject({ oferta: { pagamentoNaEntrega: true } });
+    expect(i.sistema).toContain("não é motivo de reprovação");
+    expect(i.sistema).not.toContain("esta oferta não tem pagamento na entrega");
+  });
+
+  it("pagamento na entrega inativo: prometê-lo continua a ser motivo de reprovação", () => {
+    const i = revisor(false);
+    expect(dados(i.mensagem)).toMatchObject({ oferta: { pagamentoNaEntrega: false } });
+    const reprova = i.sistema.slice(i.sistema.indexOf("Reprova ("));
+    expect(reprova).toContain("esta oferta não tem pagamento na entrega");
+    expect(i.sistema).not.toContain("não é motivo de reprovação");
+  });
+
+  it("o Copywriter só promete pagamento na entrega quando a oferta o tem", () => {
+    const i = instrucoesCopywriter(entradaCopywriter());
+    expect(i.sistema).toContain('Só prometas pagamento na entrega se "pagamentoNaEntrega" for verdadeiro');
   });
 });

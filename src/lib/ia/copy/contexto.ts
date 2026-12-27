@@ -27,6 +27,8 @@ export type DescricaoContexto = {
   pais: string;
   /** Variante da língua, para as instruções. */
   lingua: string;
+  /** Regras de grafia e de tratamento: as mesmas para quem escreve e para quem revê. */
+  regrasLingua: readonly string[];
   /** Nome da moeda por extenso. */
   nomeMoeda: string;
   /** Símbolo usado pelo público (o mesmo que o `Intl` mostra). */
@@ -39,6 +41,11 @@ const DESCRICOES: Readonly<Record<string, DescricaoContexto>> = {
   "AO|pt-AO|AOA": {
     pais: "Angola",
     lingua: "português de Angola",
+    regrasLingua: [
+      "Grafia: a usada em Angola, anterior ao Acordo Ortográfico de 1990. Mantém as consoantes que o Acordo retirou: \"acção\", \"objectivo\", \"directo\", \"protecção\", \"óptimo\", \"projecto\", \"actual\" (e não \"ação\", \"objetivo\", \"direto\", \"proteção\", \"ótimo\", \"projeto\", \"atual\"). Não acrescentes consoantes a palavras que nunca as tiveram.",
+      "Tratamento: sempre por \"você\", expresso ou subentendido (\"o seu\", \"faça\", \"consigo\"). Nunca trates por \"tu\" (\"teu\", \"tens\", \"faz já\", \"contigo\") nem mistures as duas formas.",
+      "Excepção: citações de clientes e nomes que vêm nos dados ficam tal como estão."
+    ],
     nomeMoeda: "kwanza",
     simboloMoeda: "Kz",
     marcadoresMoeda: ["Kz", "AOA", "kwanzas", "kwanza", "kz"]

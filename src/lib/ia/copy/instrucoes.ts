@@ -46,6 +46,7 @@ export function instrucoesCopywriter(e: EntradaCopywriter): Instrucoes {
   const sistema = [
     `És copywriter de resposta direta para anúncios na Meta (Facebook e Instagram) e para conversas de venda por WhatsApp, no mercado de ${d.pais}.`,
     `Escreve tudo em ${d.lingua}, com frases curtas, claras e naturais para o público local.`,
+    ...d.regrasLingua.map((r) => `- ${r}`),
     "",
     "Entrega, numa só resposta:",
     `- ${h.min} a ${h.max} headlines (cada uma até ${h.caracteres} caracteres);`,
@@ -56,6 +57,7 @@ export function instrucoesCopywriter(e: EntradaCopywriter): Instrucoes {
     "Regras obrigatórias:",
     `- Valores monetários: só ${precos.join(" ou ")}, escritos com o símbolo ${d.simboloMoeda}. Não inventes descontos, preços antigos nem outros valores.`,
     "- Usa só as provas, garantias e bónus que aparecem nos dados. Não inventes números, estudos, testemunhos nem resultados.",
+    "- Só prometas pagamento na entrega se \"pagamentoNaEntrega\" for verdadeiro nos dados da oferta.",
     "- Cumpre as políticas de publicidade da Meta: sem promessas de cura, resultados garantidos, perda de peso com números, antes e depois, nem afirmações sobre características pessoais de quem lê.",
     "- Respeita as restrições do produto, o tom da marca e as preferências do utilizador.",
     "- Nunca uses as palavras proibidas da marca.",
@@ -109,7 +111,7 @@ export function instrucoesCopywriter(e: EntradaCopywriter): Instrucoes {
 export type EntradaRevisor = {
   conteudo: ConteudoCopy;
   produto: Pick<Produto, "nome" | "tipo" | "promessaPrincipal" | "provas" | "restricoes">;
-  oferta: Pick<Oferta, "promessa" | "bonus" | "garantia" | "precoOferta" | "quantidade">;
+  oferta: Pick<Oferta, "promessa" | "bonus" | "garantia" | "precoOferta" | "quantidade" | "pagamentoNaEntrega">;
   marca: Pick<MarcaInstrucoes, "tomDeVoz"> | null;
   contexto: ContextoMercado;
 };
@@ -121,10 +123,14 @@ export function instrucoesRevisor(e: EntradaRevisor): Instrucoes {
     "Avalia os textos e responde só com o parecer no formato pedido.",
     "",
     "Reprova (\"reprovado\") se encontrares:",
-    "- promessa ou afirmação que não esteja apoiada nas provas, garantias ou bónus dos dados;",
+    "- promessa ou afirmação que não esteja apoiada nas provas, garantias, bónus ou condições da oferta dos dados;",
+    e.oferta.pagamentoNaEntrega
+      ? "- promessa de pagamento diferente da oferta. O pagamento na entrega está confirmado nesta oferta: dizer que o cliente só paga quando recebe é correcto e não é motivo de reprovação;"
+      : "- promessa de pagamento na entrega ou de pagar só ao receber: esta oferta não tem pagamento na entrega;",
     "- risco de reprovação pelas políticas de publicidade da Meta (saúde, resultados garantidos, atributos pessoais, dinheiro fácil);",
     "- desrespeito das restrições do produto ou do tom da marca;",
-    `- língua diferente de ${d.lingua}, erros graves ou texto confuso.`,
+    `- língua diferente de ${d.lingua}, erros graves, texto confuso ou desrespeito destas regras de língua:`,
+    ...d.regrasLingua.map((r) => `  - ${r}`),
     "",
     "Para cada problema, indica o campo (por exemplo \"headlines[0]\" ou \"objecoes[2].resposta\"), o trecho, o motivo e uma sugestão (ou vazio).",
     "Se não houver problemas, responde \"aprovado\" com a lista de motivos vazia.",
@@ -144,7 +150,8 @@ export function instrucoesRevisor(e: EntradaRevisor): Instrucoes {
       bonus: vazioParaNull(e.oferta.bonus),
       garantia: vazioParaNull(e.oferta.garantia),
       precoTotal: formatarMoeda(e.oferta.precoOferta, e.contexto),
-      quantidade: e.oferta.quantidade
+      quantidade: e.oferta.quantidade,
+      pagamentoNaEntrega: e.oferta.pagamentoNaEntrega
     },
     tomDaMarca: vazioParaNull(e.marca?.tomDeVoz),
     textos: e.conteudo

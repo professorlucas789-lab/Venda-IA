@@ -327,3 +327,19 @@ Observações (não bloqueiam): (1) o produto está como "Infoproduto", mas as p
 
 Correção depois de ler a base e o código (27/12/2026, só leitura): (a) a oferta "Teste AP4" tem `pagamento_na_entrega = true`. A reprovação da 1B7.5 foi um **falso positivo**: os 9 motivos do Revisor são sobre o pagamento na entrega, mas `instrucoesRevisor` (`src/lib/ia/copy/instrucoes.ts`) não lhe envia esse campo, que o Copywriter recebe. Pode repetir-se em qualquer oferta com pagamento na entrega; correção no backlog, antes da 1B8. (b) O produto está agora como `fisico` na base. (c) No texto gravado da versão 1 há "você" e a grafia do Acordo de 1990 ("direto"), mas não se encontrou "tu"; a mistura "você"/"tu" foi vista na 1B6.2.
 
+
+## 15. Etapa 1B7.7 — grafia de Angola e pagamento na entrega no Revisor (27/12/2026, em curso)
+
+Critérios aprovados pelo PO a 27/12/2026 ("Aprovo os critérios"). Grafia anterior ao Acordo de 1990 e tratamento por "você".
+
+| # | Critério | Resultado |
+|---|---|---|
+| 1B7.7-1 | Regra de grafia e tratamento só em `contexto.ts` (`regrasLingua`), usada pelo Copywriter e pelo Revisor | **PASS** (teste + `grep`) |
+| 1B7.7-2 | O Revisor recebe `pagamentoNaEntrega`, ativo ou inativo | **PASS** (2 testes) |
+| 1B7.7-3 | Com o pagamento na entrega inativo, prometê-lo continua a ser motivo de reprovação | **PASS** (teste das instruções) |
+| 1B7.7-4 | Reserva por geração ≤ $0,50 | **PASS** (`reserva.test.ts`) |
+| 1B7.7-5 | 536 testes anteriores + novos; `check` e `build` sem erros | **PASS** (541 testes) |
+| 1B7.7-6 | 2 gerações reais no Preview, total ≤ $0,25: 0 reprovações por pagamento na entrega ativo, 0 "tu", 0 palavras com a grafia de 1990 | Por fazer (autorização à parte) |
+| 1B7.7-7 | Painel = SQL, 0 execuções abertas, 0 erros nos logs | Por fazer |
+
+Incluído também: o Copywriter só promete pagamento na entrega se a oferta o tiver. As citações de clientes e os nomes vindos dos dados não são alterados.
