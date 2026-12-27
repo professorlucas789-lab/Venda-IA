@@ -24,7 +24,9 @@ MVP v1 (Blocos 3 e 4) concluído:
 
 **MVP-0 (concluído):** fundação de servidor, segredos, limites de custo, registo de execuções e memória partilhada (Brain v1); IA ligada e testada em produção.
 
-**Próximo:** MVP-1 — textos com IA (Copywriter de Oferta, Copywriter de Conversa, Revisor, Analista Financeiro).
+**MVP-1B (concluído):** secção "Textos com IA" na ficha da oferta. O Copywriter escreve, o Revisor verifica e o utilizador aprova, pede correção ou rejeita; custo medido de cerca de $0,08 por geração. Nada é publicado automaticamente.
+
+**Próximo:** MVP-1C — proposta de oferta com IA (por aprovar).
 
 **Publicado em:** https://vendaflow-ten.vercel.app (cada push para o `main` publica uma nova versão).
 

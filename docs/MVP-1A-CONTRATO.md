@@ -1,6 +1,6 @@
 # MVP-1A — Contrato dos entregáveis de copywriting
 
-VendaFlow AI · Etapa MVP-1A · 13/12/2026 · Estado: **APROVADO** pelo Product Owner a 18/12/2026 (decisões D-1A-1 a D-1A-12, tal como redigidas)
+VendaFlow AI · Etapa MVP-1A · 13/12/2026 · Estado: **APROVADO** pelo Product Owner a 18/12/2026 (decisões D-1A-1 a D-1A-12, tal como redigidas) · **Implementado** na MVP-1B (27/12/2026; resultado e custos em [`MVP-1B-PLANO.md`](MVP-1B-PLANO.md), secção 16)
 
 > Este documento define **o contrato técnico** dos entregáveis de copywriting e da sua aprovação. **Não implementa nada.** A implementação é o MVP-1B e só começa com aprovação expressa.
 > Hierarquia: [`PRD-V2.md`](PRD-V2.md) (oficial) → este contrato → código. As regras de negócio da secção 5 do [`PRD-MVP.md`](PRD-MVP.md) mantêm-se sem alterações.
@@ -34,6 +34,8 @@ O resumo do `CLAUDE.md` ("Bloqueios automáticos para margem ≤ 0, CPA máximo 
 - CPA máximo < 1.000 Kz e suplemento com risco de políticas = 1 são **avisos**.
 
 Este contrato **preserva a regra em vigor** (secção 5). Transformar os avisos em bloqueios da IA seria uma alteração de regra de negócio e precisa de decisão expressa (D-1A-3). O `CLAUDE.md` não foi alterado nesta etapa: a correção do texto fica para o MVP-1B.
+
+> **Resolvida (1B8, 27/12/2026):** o texto do `CLAUDE.md` foi corrigido. A regra não mudou: só a margem ≤ 0 bloqueia.
 
 ---
 
@@ -324,6 +326,8 @@ Se o utilizador quiser que os dois avisos passem a bloqueios, é preciso alterar
 
 ### 9.1 Diagnóstico (verificado na Vercel, só leitura)
 
+> **Atualização (27/12/2026):** o Preview já tem uma chave Anthropic de testes (workspace `vendaflow-testes`, US$ 5/mês) e Production tem a sua (workspace `vendaflow`, US$ 30/mês). O bloqueio está fechado; o texto abaixo é o estado de 18/12/2026.
+
 **Estado atual (reconfirmado na H.11-R, 18/12/2026, metadados da Vercel, sem valores):**
 
 | Variável | Production | Preview | Development |
@@ -346,15 +350,15 @@ Consequências (estado atual):
 - **Chave dedicada ao ambiente de testes:** sim. Copiar a chave de produção para Preview misturava os gastos e aumentava a exposição.
 - **Base de dados isolada para Preview:** sim, porque os testes de IA criam execuções, entregáveis e preferências.
 
-### 9.3 Solução proposta (parcialmente aplicada: passos 3 e 4 feitos; passos 1, 2, 5 e 6 por fazer)
+### 9.3 Solução proposta (passos 1 a 4 feitos; passo 5 aplicado de outra forma; passo 6, opcional, por fazer)
 
 | Passo | Quem | Detalhe |
 |---|---|---|
-| 1 | Utilizador | Na consola da Anthropic, criar um **workspace "vendaflow-testes"** com limite de gasto próprio (por exemplo, **$5/mês**) e uma **chave própria**. A disponibilidade de workspaces com limite próprio na conta não foi verificada; confirmar na consola. Alternativa: uma segunda chave na mesma conta, com o limite mensal de $30 a cobrir as duas |
-| 2 | Utilizador | Na Vercel, `ANTHROPIC_API_KEY` **só em Preview**, com a chave de testes (Sensitive). Production mantém a sua |
+| 1 | Utilizador | **FEITO (1B0.1).** Na consola da Anthropic, criar um **workspace "vendaflow-testes"** com limite de gasto próprio (por exemplo, **$5/mês**) e uma **chave própria**. A disponibilidade de workspaces com limite próprio na conta não foi verificada; confirmar na consola. Alternativa: uma segunda chave na mesma conta, com o limite mensal de $30 a cobrir as duas |
+| 2 | Utilizador | **FEITO (1B0.2).** Na Vercel, `ANTHROPIC_API_KEY` **só em Preview**, com a chave de testes (Sensitive). Production mantém a sua |
 | 3 | Claude (com aprovação) | **FEITO.** Projeto Supabase separado `vendaflow-testes` (`xgslodqvuzpithhmpnwg`, Free, eu-west-1), com as mesmas tabelas, RLS e 24 políticas (H.11) |
 | 4 | Utilizador | **FEITO.** Na Vercel, `NEXT_PUBLIC_SUPABASE_*` de **Preview** e **Development** apontam para o projeto de testes; Production aponta para a produção (reconfirmado na H.11-R, 18/12/2026) |
-| 5 | Claude | `IA_MODO=simulado` por omissão em Preview; gerações reais em Preview só quando pedidas, com a chave de testes |
+| 5 | Claude | **Aplicado de outra forma (1B6):** o modo simulado está só no ramo `mvp-1-simulado`; o Preview do `mvp-1` usa a IA real com a chave de testes. Proposta original: `IA_MODO=simulado` por omissão em Preview; gerações reais em Preview só quando pedidas, com a chave de testes |
 | 6 | Utilizador (opcional) | Ativar o acesso para testes automáticos nas versões protegidas |
 
 Resultado esperado: o MVP-1B pode ser validado em Preview, com dados e gastos separados, **antes** de qualquer merge no `main`. A base já está separada; falta a chave de testes (passos 1 e 2). Até lá, a alternativa segura é validar em Preview com a IA simulada e fazer só 1 a 2 gerações reais em produção, com utilizadores de teste.
@@ -378,7 +382,7 @@ Resultado esperado: o MVP-1B pode ser validado em Preview, com dados e gastos se
 | D-1A-9 | 3 correções + 2 novas tentativas técnicas (teto de 6 versões) | Sim | Cumpre o pedido e impede ciclos de custo |
 | D-1A-10 | Saída estruturada com esquema JSON nativo do SDK (`output_config.format`, sem instalar Zod) + validador próprio | Sim | Não exige dependências novas; o SDK 1.20.0 suporta `type: "json_schema"` |
 | D-1A-11 | Função SQL atómica `reservar_execucao` | Sim, no MVP-1B, **nos termos da D-G6-1** (`MVP-1-INTEGRIDADE.md`): chamada só pelo servidor, com a credencial exclusiva do servidor, nunca com a sessão do utilizador | Fecha a janela de pedidos simultâneos; a D-G6-1 impede que o navegador declare custos falsos |
-| D-1A-12 | Ambiente de testes (chave + base separadas) | Sim, antes do teste real do MVP-1B. **Base separada já em vigor; chave Anthropic de testes por criar** | Ver a secção 9 |
+| D-1A-12 | Ambiente de testes (chave + base separadas) | Sim, antes do teste real do MVP-1B. **Base separada e chave Anthropic de testes em vigor (1B0)** | Ver a secção 9 |
 
 ---
 
@@ -387,13 +391,13 @@ Resultado esperado: o MVP-1B pode ser validado em Preview, com dados e gastos se
 | Risco | Probabilidade | Impacto | Mitigação |
 |---|---|---|---|
 | ~~Preview usa a base de produção~~ | Resolvido (H.11-R, 18/12/2026) | — | Base de testes separada em Preview e Development (9.3, passos 3 e 4). Não usar os 11 Previews antigos |
-| Sem chave Anthropic em Preview | Certo (reconfirmado 18/12/2026) | Médio | Chave de testes dedicada (9.3, passos 1 e 2) ou validação simulada + 1–2 gerações reais em produção |
+| ~~Sem chave Anthropic em Preview~~ | Resolvido (1B0.2, 20/12/2026) | — | Chave de testes dedicada (9.3, passos 1 e 2) ou validação simulada + 1–2 gerações reais em produção |
 | O navegador do dono pode escrever diretamente nas tabelas (o RLS permite ao dono atualizar as suas linhas) | Baixa (um só utilizador; o risco é um erro, não um ataque) | Médio | Trigger de transições + check de aprovação na base. Opção futura: escrita só através de funções SQL chamadas pelo servidor |
-| Custo efetivo acima de $0,10 | Média | Baixo | Medir nas primeiras 5 gerações; ajustar `effort` e tamanhos. O teto de $0,50 mantém-se |
+| Custo efetivo acima de $0,10 | Baixa: média de $0,083 nas primeiras 5 gerações, máximo $0,090 (27/12/2026) | Baixo | Medir nas primeiras 5 gerações; ajustar `effort` e tamanhos. O teto de $0,50 mantém-se |
 | Resposta estruturada inválida ou cortada | Baixa | Baixo | Validador próprio, `max_tokens` com margem, estado `falhou` com nova tentativa |
 | Reprovação de anúncios na Meta apesar do Revisor | Média | Médio | O Revisor reduz o risco mas não o elimina; o aviso "não substitui a revisão da Meta" mantém-se |
 | Tempo de geração de 20–40 s | Média | Baixo | `maxDuration = 120` s, mensagem de progresso, botão Interromper |
-| Texto do `CLAUDE.md` diverge da regra em vigor (0.1) | Certo | Baixo | Corrigir o texto no MVP-1B, sem mudar a regra |
+| ~~Texto do `CLAUDE.md` diverge da regra em vigor (0.1)~~ | Resolvido (1B8, 27/12/2026) | — | Corrigir o texto no MVP-1B, sem mudar a regra |
 
 **Bloqueios para o MVP-1B:** nenhum técnico. Para o **teste real** antes do merge é preciso decidir a secção 9.
 

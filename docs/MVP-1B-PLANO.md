@@ -1,6 +1,6 @@
 # MVP-1B — Plano e critérios (geração de textos com IA)
 
-VendaFlow AI · 20/12/2026 · Estado: **APROVADO** pelo PO a 20/12/2026 (plano 1B0–1B8 e decisões D-1B-1 a D-1B-8, todas na opção recomendada)
+VendaFlow AI · 20/12/2026 · Estado: **CONCLUÍDO** a 27/12/2026 (relatório na secção 16) · **APROVADO** pelo PO a 20/12/2026 (plano 1B0–1B8 e decisões D-1B-1 a D-1B-8, todas na opção recomendada)
 
 > Hierarquia: [`PRD-V2.md`](PRD-V2.md) → [`MVP-1A-CONTRATO.md`](MVP-1A-CONTRATO.md) (aprovado a 18/12/2026) → [`MVP-1-INTEGRIDADE.md`](MVP-1-INTEGRIDADE.md) (A, B, C, D, E-a, E-b concluídas) → este plano → código.
 > Este plano **não implementa nada**. Cada etapa precisa de autorização própria; cada push e cada escrita numa base precisam de autorização própria.
@@ -321,14 +321,14 @@ Observações novas (backlog, não bloqueiam): (1) o Copywriter escreve com a gr
 | 1B7.3 Histórico e Security Advisor | **PASS** | CLI 3.7.0 no PC do PO (palavra-passe por `Read-Host -AsSecureString`, 16 caracteres): `repair --status applied 20261221120000`; `migration list`: 10 versões iguais em Local e Remote. Security Advisor de produção: 0 errors, 0 warnings, 0 suggestions |
 | 1B7.4 Push para o `main` (autorizado pelo PO: "Autorizo publicar") | **PASS** | Antes: 536 testes PASS e `tsc` sem erros no `mvp-1`. O `main` avançou por fast-forward (32 commits) para `e0528fd`; `dpl_33LT4aGC4PpD9A8Wa2Jt4gmxSjMF` READY; o site devolve 307 para `/login`. Reversão: promover `dpl_65nZ3dxQ1qsPVFDXj4UtUpmjVeZU` |
 | 1B7.5 Uma geração real em produção (autorizada pelo PO a 27/12/2026: "Autorizo a geração") | **PASS** | A conta de produção não tinha produtos; o PO criou um produto e a oferta "Teste AP4". Sem o aviso "IA simulada". Versão 1 "Precisa de correção": o Revisor reprovou (pagamento na entrega não declarado na oferta). SQL: copywriter `concluida` $0,048264 (1 596/2 094 tokens); revisor `concluida` $0,041840 (2 735/1 545); total $0,0901 = "Custo desta versão: $0,09"; eventos `reservada>iniciada>concluida` nas 2; 0 execuções abertas; modelo `claude-opus-5-5` |
-| 1B7.6 Logs de produção | **PASS** | Última hora: 0 registos error/fatal/warning |
+| 1B7.6 Logs de produção | **PASS** | Última hora: 0 registos error/fatal/warning. Relidos sem filtro de nível na 1B8 (o filtro não devolve os `warn`): 0 registos de qualquer nível na publicação `dpl_33LT4aGC4PpD9A8Wa2Jt4gmxSjMF` |
 
 Observações (não bloqueiam): (1) o produto está como "Infoproduto", mas as provas falam de entrega física (dados introduzidos pelo PO); (2) os textos misturam "você" e "tu" e usam a grafia do Brasil, o que confirma a necessidade da regra da grafia de Angola antes da 1B8.
 
 Correção depois de ler a base e o código (27/12/2026, só leitura): (a) a oferta "Teste AP4" tem `pagamento_na_entrega = true`. A reprovação da 1B7.5 foi um **falso positivo**: os 9 motivos do Revisor são sobre o pagamento na entrega, mas `instrucoesRevisor` (`src/lib/ia/copy/instrucoes.ts`) não lhe envia esse campo, que o Copywriter recebe. Pode repetir-se em qualquer oferta com pagamento na entrega; correção no backlog, antes da 1B8. (b) O produto está agora como `fisico` na base. (c) No texto gravado da versão 1 há "você" e a grafia do Acordo de 1990 ("direto"), mas não se encontrou "tu"; a mistura "você"/"tu" foi vista na 1B6.2.
 
 
-## 15. Etapa 1B7.7 — grafia de Angola e pagamento na entrega no Revisor (27/12/2026, concluída no Preview)
+## 15. Etapa 1B7.7 — grafia de Angola e pagamento na entrega no Revisor (27/12/2026, concluída e publicada)
 
 Critérios aprovados pelo PO a 27/12/2026 ("Aprovo os critérios"). Grafia anterior ao Acordo de 1990 e tratamento por "você".
 
@@ -348,4 +348,80 @@ Limites da prova: 2 gerações não medem a taxa de erro; o caso do pagamento na
 
 Nota sobre os logs: o filtro `warning` do MCP da Vercel não devolve os registos `warn`. Para confirmar "só o `warn` esperado", ler os logs sem filtro de nível.
 
-Falta: publicar em produção (autorização à parte).
+Publicação em produção (27/12/2026, autorizada pelo PO: "Autorizo publicar"): `main` de `e0528fd` para `fe45bff` por fast-forward (5 commits, sem migrações); `dpl_DsJwUCgtE444woK6F17juEZgMbaq` READY em `vendaflow-ten.vercel.app`; `/login` e `/api/health` 200; `/api/ia/estado` sem sessão 401; 0 registos nos logs logo após a publicação. Reversão: promover `dpl_HMEAGBYAMekBssHtyQj8tJjfiMKR`, que já usa a chave `vendaflow-production`. Ainda não houve uma geração real em produção com este código.
+
+## 16. Relatório final da MVP-1B (etapa 1B8, 27/12/2026)
+
+Critérios aprovados pelo PO a 27/12/2026 ("Aprovo a 1B8"). Só documentação.
+
+### 16.1 Resultado por etapa
+
+| Etapa | Resultado | Secção |
+|---|---|---|
+| 1B0 Pré-requisitos | **PASS** (3/3) | 12 |
+| 1B1 Migração de escrita | **PASS** (6/6) | 7 |
+| 1B2 Lógica pura | **PASS** (6/6) | 8 |
+| 1B3 Rotas do servidor | **PASS** (8/8) | 9 |
+| 1B4 Interface | **PASS** por lógica, renderização e harness; Playwright com sessão por correr | 10 |
+| 1B5 Qualidade | **PASS** (3/3) | 11 |
+| 1B6 Preview | **PASS** (5/5); "Nova tentativa" não verificada no browser | 13 |
+| 1B7 Produção | **PASS** (6/6) | 14 |
+| 1B7.7 Grafia de Angola e pagamento na entrega | **PASS** (7/7), publicada | 15 |
+
+Testes automáticos: 319 antes da MVP-1B, **541** no fim.
+
+### 16.2 Custos medidos
+
+Valores calculados pela app a partir dos tokens reportados pela IA; o valor cobrado só se confirma na consola da Anthropic.
+
+| Geração real | Ambiente | Copywriter + Revisor | Decisão do Revisor |
+|---|---|---|---|
+| 1B6, v1 | Preview | $0,079868 | Reprovou (3 motivos) |
+| 1B6, v2 (correção) | Preview | $0,086800 | Reprovou (3 motivos novos) |
+| 1B7.5 "Teste AP4" | Produção | $0,090104 | Reprovou (falso positivo, corrigido na 1B7.7) |
+| 1B7.7 "Teste 1B7.7" | Preview | $0,079780 | Aprovou |
+| 1B7.7 "Teste 1B7.7-B" | Preview | $0,076984 | Aprovou |
+| **Total / média** | 5 gerações | **$0,413536 / $0,0827** | |
+
+- Meta de $0,10 por geração (contrato 6.2, primeiras 5 gerações): **cumprida nas 5**; a mais cara custou $0,0901. Não é preciso baixar o `effort`.
+- Previsto no contrato: $0,08. Reserva por geração: $0,41 (limite $0,50).
+- Total de produção (SQL, 27/12/2026): $0,092504 = 1 geração ($0,090104) + 8 testes de ligação ($0,0024); 0 execuções abertas.
+- Uma oferta que use as 3 correções custa cerca de $0,33 (4 × $0,0827, estimativa).
+
+### 16.3 O que ficou por verificar
+
+| Ponto | Estado | Como fechar |
+|---|---|---|
+| Geração real em produção com o código da 1B7.7 | NÃO VERIFICADO (só no Preview) | Na próxima geração real do PO (~$0,09) |
+| Decisões (aprovar, corrigir, rejeitar) em produção | NÃO VERIFICADO: 0 decisões na base de produção. Provadas no Preview: as três com IA simulada, a correção também com IA real | Na próxima geração real do PO |
+| Pagamento na entrega inativo, com IA real | NÃO VERIFICADO; provado nas instruções | Oferta sem pagamento na entrega |
+| `e2e/textos-ia.spec.ts` (Playwright com sessão) | NÃO VERIFICADO; o fluxo foi feito à mão pelo PO na 1B6.1 | Preview com `IA_MODO=simulado` e utilizador de teste |
+| "Nova tentativa" depois de uma falha, no browser | NÃO VERIFICADO; coberto por testes unitários | Na primeira falha real, ou com uma falha simulada |
+| Taxa de aprovação do Revisor e qualidade comercial dos textos | SEM DADOS: 5 gerações não chegam, e nenhum texto foi usado num anúncio | Uso real e MVP-2 |
+
+### 16.4 Pendências fechadas
+
+- 11.6 (coerência produto/oferta): `criar_versao_entregavel` lê o produto a partir da oferta e do dono; o servidor não o recebe de fora. Produção: 0 entregáveis incoerentes.
+- 11.7 (limite próprio do VendaFlow na Anthropic): workspace `vendaflow` com US$ 30/mês (1B0.3).
+- 11.10 e contrato 0.1 (avisos e bloqueios): texto do `CLAUDE.md` corrigido; a regra não mudou.
+
+### 16.5 Riscos em aberto
+
+1. O saldo pré-pago da Anthropic é partilhado com outra chave (`claude-mem`, US$ 175,35 gastos; saldo US$ 93,63 a 27/12/2026). Se acabar, a IA do VendaFlow para, mesmo dentro do limite do workspace.
+2. A data em que expira a chave de testes do Preview não está registada. Quando expirar, só a IA do Preview deixa de funcionar.
+3. A regra da grafia depende das instruções à IA; não há verificação automática das palavras.
+
+### 16.6 Bloco seguinte (recomendação, por decidir pelo PO)
+
+O MVP-1 do PRD-V2 (13.2) inclui a **geração de ofertas** com IA, que ainda não existe. Pela D-1B-1 (a), entra na **MVP-1C**, logo a seguir. Recomendação: manter esta ordem e só depois passar à MVP-2. Em paralelo, o PO usa os textos num produto real, porque a MVP-2 precisa de campanhas e pedidos verdadeiros.
+
+### 16.7 Critérios da 1B8
+
+| # | Critério | Resultado |
+|---|---|---|
+| 1 | Resultado de cada etapa e o que ficou por verificar | **PASS** (16.1, 16.3) |
+| 2 | Custos medidos por geração e por ambiente, face à meta de $0,10 | **PASS** (16.2) |
+| 3 | Contrato MVP-1A e `CLAUDE.md` atualizados, com a correção 0.1 sem mudar a regra | **PASS** |
+| 4 | Backlog revisto: cada sugestão com bloco e estado | **PASS** |
+| 5 | Publicação da 1B7.7 registada, com a reversão | **PASS** (15) |
+| 6 | Só ficheiros de documentação alterados | **PASS** |
