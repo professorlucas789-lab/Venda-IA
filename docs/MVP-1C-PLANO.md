@@ -513,3 +513,155 @@ Os limites continuam $0,50 / $5 / $30. Para o utilizador, o custo é mais um pas
 | Revisão incompleta | Guardar o progresso, ou perdê-lo ao fechar a página |
 
 **Fica para depois:** ficheiros de prova, prova reutilizável por produto, registo do agente que escreveu cada afirmação e verificação independente das fontes.
+
+## 13. Deliberação formal — D-1C-7, D-1C-8 e D-1C-9
+
+> Data da deliberação: **27/12/2026**. Estado: **APROVADAS PELO PROPRIETÁRIO**, por aprovação expressa, depois das auditorias D03 a D07. A aprovação inclui as quatro salvaguardas da 13.5.
+> **O que esta aprovação não autoriza:** código, migrações, SQL, alterações à MVP-1B, 1C2, 1C3, commit, push ou publicação. Cada uma exige um Micro-PRD e uma autorização próprios.
+> **Leitura do documento:** as secções 1 a 12 ficam intactas, como histórico. Onde disserem outra coisa sobre D-1C-7, D-1C-8 e D-1C-9 ("por aprovar", "guardar é a aprovação", recomendação b), vale esta secção. O detalhe técnico da secção 12 (invariantes, campos e critérios) é a referência de trabalho; confirma-se no Micro-PRD de cada migração.
+> **Enquanto não houver implementação, a aplicação funciona como antes:** as regras abaixo ainda não protegem ninguém.
+
+### 13.1 D-1C-7: guardar não é aprovar — APROVADA
+
+1. Guardar cria um rascunho.
+2. Rever afirmações é um ato próprio.
+3. Aprovar a oferta exige uma decisão explícita.
+4. Aprovar a oferta não autoriza publicação.
+5. Importar uma oferta não a aprova.
+6. Alterações materiais exigem reavaliação.
+
+**Decisão substituída:** a regra "Guardar é a aprovação" (secção 1, aprovada a 27/12/2026) deixa de valer como contrato. O texto original fica na secção 1, como histórico.
+
+### 13.2 D-1C-8: três níveis de validação — APROVADA
+
+| Nível | Aplica-se a | Guardar rascunho | Aprovar a oferta |
+|---|---|---|---|
+| **1. Aviso** (nível A da 12.3) | Informação que exige atenção | Permitido | Permitido |
+| **2. Confirmação obrigatória** (nível B) | Compromissos comerciais, que exigem declaração explícita do proprietário | Permitido | Impedido enquanto faltar a declaração |
+| **3. Bloqueio** (nível C) | Os seis casos abaixo | Permitido | Impedido enquanto não estiver resolvido |
+
+Casos de bloqueio:
+1. Falta de evidência obrigatória.
+2. Contradição com dados confirmados.
+3. Testemunho sem fonte.
+4. Estatística sem suporte.
+5. Autoridade ou certificação sem fonte.
+6. Alegação objetiva de liderança comercial sem suporte ("a mais vendida de Luanda").
+
+Regras:
+- O utilizador pode sempre corrigir ou retirar a afirmação.
+- A confirmação humana não equivale a verificação independente.
+- A ausência de avisos não comprova que o conteúdo é verdadeiro.
+- Confirmar afirmações não exige novas chamadas pagas à IA.
+
+### 13.3 D-1C-9: histórico independente de atos — APROVADA (alternativa C mínima)
+
+Estrutura futura, com o nome provisório **`atos_oferta`**. Tem de suportar: revisões, confirmações humanas, aprovações, identificação do utilizador, associação à oferta, fontes declaradas, histórico de decisões, instantâneo dos dados comerciais, identificação da versão, datas geradas pelo servidor, idempotência e rastreabilidade.
+
+- A confirmação comercial **não depende** de gerar textos com IA.
+- `contexto_geracao` continua a guardar o contexto de cada geração. **Não pode ser a única persistência da aprovação.**
+
+### 13.4 Duas migrações — ESTRATÉGIA APROVADA
+
+| Migração | Conteúdo | Condição |
+|---|---|---|
+| **1. Aditiva** | Acrescenta a estrutura de revisão e aprovação, sem alterar o que existe | Micro-PRD, testes e autorização próprios |
+| **2. Ativação** | Ativa os bloqueios ao gerar e ao aprovar textos | O mesmo, e só depois da integração completa do servidor e da interface |
+
+Aprovar a estratégia **não autoriza criar nem executar** nenhuma das duas.
+
+### 13.5 Salvaguardas aprovadas
+
+**Salvaguarda 1 — Textos desatualizados**
+- Os textos dependem da versão comercial aprovada da oferta.
+- Uma alteração material retira ao texto a condição de material atual.
+- Os textos históricos continuam disponíveis para auditoria.
+- Um texto desatualizado não pode receber nova aprovação.
+- A proteção tem de existir no servidor **e** na base de dados. As alterações a `decidir_entregavel` serão avaliadas em etapa própria.
+
+**Salvaguarda 2 — Histórico comercial**
+- O histórico é rastreável e imutável, e preserva as aprovações relevantes.
+- Evidências comerciais importantes não são eliminadas automaticamente.
+- Para ofertas com aprovações, prefere-se o arquivamento lógico.
+- **Por especificar antes da implementação:** retenção, prazos e eliminação. Nenhuma política fica definida aqui.
+
+**Salvaguarda 3 — Textos por modelos**
+- A validação abrange ofertas manuais, ofertas propostas pela IA, textos por modelos, textos gerados por IA, mensagens de WhatsApp e materiais reutilizados.
+- Compromissos automáticos não confirmados são removidos ou sujeitos a confirmação.
+- Copiar tem de respeitar o estado de aprovação e a atualidade do material.
+
+**Salvaguarda 4 — Testes isolados**
+- Testes: `vendaflow-testes` (`xgslodqvuzpithhmpnwg`). Produção: `dfoxwpntwqrhnlppjzjp`.
+- Cada alteração é preparada localmente e validada em testes: RLS e permissões, integridade financeira, regressões e rollback.
+- Qualquer ação em produção exige autorização separada.
+
+### 13.6 Contratos anteriores afetados
+
+Os documentos abaixo **não foram alterados**. Têm de ser harmonizados antes de o código correspondente mudar.
+
+| Contrato | Efeito da deliberação |
+|---|---|
+| Secção 1: "Guardar é a aprovação" | Substituída pela D-1C-7 |
+| D-1C-5 (a) e secção 10, limite 1: as regras assinalam, não bloqueiam | Completadas pela D-1C-8; a verificação continua sem IA |
+| Secção 11.11: recomendação b da D-1C-9 | Substituída pela opção c |
+| 1C5.2: guardar a oferta e gerar os textos | Rever e aprovar entram entre os dois passos |
+| MVP-1A: princípio 6, 3.2, 7 e T13 | Gerar e aprovar textos passam a exigir a oferta aprovada e atual |
+| MVP-1A: 7 (n.º 8) e T10, textos por modelos sem alterações | Em conflito com a salvaguarda 3; falta definir a forma (D-1C-11) |
+| Integridade: 6.2 e 7.4 | Funções novas na matriz; verificação adicional ao aprovar textos |
+
+O PRD-V2 não muda: fases, 9 departamentos, 21 agentes, inteligência e pesquisa de produtos, espião comercial, ofertas, anúncios, monitorização, colaboração entre agentes e VendaFlow Brain. As regras desta secção reforçam a segurança transversal do sistema.
+
+### 13.7 Reconciliação das evidências D05
+
+**Classificação: VERIFICAÇÕES MANUAIS COMUNICADAS PELO PROPRIETÁRIO E ANALISADAS EXTERNAMENTE NO CHATGPT.** Não foram verificadas diretamente pelo Claude Code.
+
+| Verificado no Supabase de testes | Resultado comunicado |
+|---|---|
+| Migrações | 10 |
+| Tabelas públicas com RLS | 8 |
+| Políticas | 20 |
+| Funções privadas | 24 |
+| Funções nos esquemas `public` e `privado` | 38 |
+
+Foram também analisadas as permissões das tabelas, as definições das políticas RLS, as funções privilegiadas, as permissões dos esquemas e o código de `decidir_entregavel`.
+
+- A linha "NÃO RECEBIDAS" da 12.1 descreve a situação na D06 e fica como histórico. Esta secção completa-a.
+- Contagens iguais **não demonstram equivalência integral** entre testes e produção. Antes da migração 1, é preciso comparar as definições.
+
+### 13.8 Pontos por harmonizar
+
+As salvaguardas fixam o objetivo, não a solução. Nenhum destes pontos fica decidido aqui.
+
+| # | Ponto | Porquê |
+|---|---|---|
+| H1 | Repor o conteúdo aprovado devolve a aprovação? | A invariante I7 (12.4) diz que sim; "alterações materiais exigem reavaliação" pode ler-se como não. Decidir antes da migração 1 |
+| H2 | Termos de risco da Meta | São bloqueio na 11.3 e na 12.3, mas não estão nos seis casos aprovados (13.2). Até decisão, não contam como bloqueio aprovado |
+| H3 | Apagar ofertas e produtos | Hoje a aplicação apaga-os e a base apaga em cascata as ofertas, os textos e as decisões. Contraria a salvaguarda 2. O arquivamento exige alterar `ofertas`, `produtos` ou a cascata, o que não estava na migração 1 descrita na 12.5 |
+| H4 | Copiar textos por modelos | São criados no navegador: a interface pode condicionar o botão, mas ninguém impede a cópia manual |
+| H5 | Textos já aprovados e textos sem instantâneo | Definir o que a interface mostra e se a cópia fica bloqueada (D-1C-13) |
+
+### 13.9 Limitações técnicas
+
+1. A classificação automática falha nos dois sentidos (11.1). Por isso, a revisão mostra todos os campos.
+2. O sistema regista a fonte declarada; não confirma se é verdadeira.
+3. A base verifica a estrutura e os estados, mas não repete as regras escritas em TypeScript.
+4. Entre as duas migrações, a base ainda aceita a chamada direta a `decidir_entregavel`, como hoje.
+5. A publicação é feita fora da aplicação, que não a pode impedir.
+
+### 13.10 Estado depois da deliberação
+
+| Item | Estado |
+|---|---|
+| D-1C-7, D-1C-8 e D-1C-9 | **APROVADAS**, por implementar |
+| Salvaguardas 1 a 4 | **APROVADAS**, por implementar |
+| D-1C-10 (ofertas escritas à mão) | PENDENTE. A salvaguarda 3 já as abrange; falta a forma |
+| D-1C-11 (textos por modelos) | PENDENTE. A opção "como hoje" deixa de ser compatível com a salvaguarda 3 |
+| D-1C-12 (Revisor) | PENDENTE |
+| D-1C-13 (oferta alterada depois do texto) | PENDENTE. A salvaguarda 1 impede novas aprovações; falta tratar os já aprovados |
+| D-1C-14 (critério 1C1.3) | PENDENTE |
+| Retenção do histórico e revisão incompleta | PENDENTES |
+| Pontos H1 a H5 | PENDENTES |
+| MVP-1C1 | **AINDA NÃO APROVADA** |
+| MVP-1C2 e MVP-1C3 | **NÃO AUTORIZADAS** |
+| Migrações 1 e 2 | **NÃO AUTORIZADAS** |
+| Cópia de segurança da produção | NÃO VERIFICADA |
