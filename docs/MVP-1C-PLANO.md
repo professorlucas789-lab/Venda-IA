@@ -1187,3 +1187,132 @@ Se a T1-7 falhar, a ligação ao utilizador tem de ser redesenhada **antes** de 
 | T1.2 | Excluir a conta apaga também os atos, como nas outras tabelas, até haver política de retenção |
 
 T2 a T5 continuam PENDENTES. A MVP-1C1 continua não aprovada; a MVP-1C2, a MVP-1C3 e as duas migrações continuam não autorizadas.
+
+## 17. Deliberação formal — T1 e T1.1 aprovadas; T1.2 pendente
+
+> **DATA:** 27/12/2026.
+> **T1: APROVADA PELO PROPRIETÁRIO. T1.1: APROVADA PELO PROPRIETÁRIO. T1.2: PENDENTE DE VALIDAÇÃO TÉCNICA E LEGAL.**
+> **A aprovação é arquitetural e contratual.** Não autoriza código, SQL, migrações, RLS, commit, push nem publicação. Cada etapa exige Micro-PRD e autorização próprios.
+> **Leitura do documento:** as secções 1 a 16 ficam intactas, como histórico. Onde a contradigam, prevalece esta secção. O restante detalhe da secção 16 é referência de trabalho.
+> **Nada foi testado:** a tabela `atos_oferta` não existe.
+
+### 17.1 T1: integridade desde a migração 1 — APROVADA
+
+**Regra:** a futura estrutura de atos comerciais preserva a integridade referencial desde a migração 1. A tabela `atos_oferta` **não pode** usar uma relação que elimine automaticamente os atos quando um produto ou uma oferta for eliminado.
+
+| Requisito | Conteúdo |
+|---|---|
+| Proteção | Existe desde a criação da tabela, antes do primeiro ato |
+| Ligações | Verificáveis, à oferta e ao produto |
+| Utilizador | Cada ato identifica quem o praticou |
+| Instantâneo | Guarda os dados comerciais no momento do ato |
+| Histórico | Os atos não são alterados nem reescritos |
+| RLS | O dono só lê os seus atos |
+| Escrita | Só por funções controladas; nenhum papel escreve diretamente |
+| Gravação | **Desativada** no início |
+
+**Limites técnicos:**
+- Sem atos, o comportamento atual da aplicação mantém-se, salvo efeitos estruturais ainda por validar.
+- ON DELETE NO ACTION **não resolve por si só** todas as dependências.
+- A configuração exata das chaves estrangeiras é validada antes de qualquer implementação.
+
+### 17.2 T1.1: abertura independente da gravação — APROVADA
+
+**Regra:** abrir a gravação de atos é uma operação independente. Não acontece automaticamente com a criação da tabela. Pode ocorrer numa etapa própria, entre a migração 1 e a migração 2, com Micro-PRD próprio.
+
+**Condições obrigatórias. Se faltar uma, a gravação continua desativada:**
+
+| # | Condição |
+|---|---|
+| AB-1 | Arquivamento disponível na interface |
+| AB-2 | Fluxos de eliminação compatíveis |
+| AB-3 | Mensagens de erro compreensíveis |
+| AB-4 | Importação compatível com registos arquivados |
+| AB-5 | RLS validada |
+| AB-6 | Titularidade validada: ninguém cria atos em ofertas ou produtos alheios |
+| AB-7 | Integridade referencial testada |
+| AB-8 | Testes de regressão aprovados |
+| AB-9 | Ausência de eliminações silenciosas |
+| AB-10 | Autorização expressa do proprietário |
+
+### 17.3 T1.2: atos e exclusão de contas — PENDENTE
+
+**O proprietário não aprovou a eliminação automática dos atos quando uma conta for excluída.** A recomendação da 16.10 fica sem efeito como decisão.
+
+A deliberação depende de:
+1. testes de exclusão de contas;
+2. inventário das relações SQL e verificação das cascatas;
+3. verificação das restrições NO ACTION;
+4. política de retenção e requisitos legais aplicáveis;
+5. estratégia de eliminação definitiva;
+6. preservação da integridade histórica.
+
+Até lá:
+- não se assume que eliminar a conta apaga todos os atos;
+- não se assume retenção perpétua;
+- não se implementam regras definitivas de exclusão de contas.
+
+**Efeito na migração 1 (por resolver, não decidido aqui):** a tabela identifica o utilizador, e uma ligação à conta obriga a escolher o que acontece quando ela é excluída. Cada opção tem consequências:
+
+| Opção para a ligação à conta | Consequência |
+|---|---|
+| Eliminar os atos com a conta | É o que o proprietário não aprovou |
+| Impedir a exclusão da conta | Uma conta com atos deixa de poder ser excluída |
+| Guardar o identificador sem ligação | Os atos sobrevivem à conta, com dados que podem ser pessoais |
+
+Com a gravação desativada não há atos, por isso nenhuma opção produz efeitos sobre eles. Falta decidir se a migração 1 pode levar uma regra **provisória** ou se espera por T1.2. Em qualquer caso, T1.2 deve estar decidida **antes da Etapa C**.
+
+### 17.4 Sequência técnica aprovada
+
+| Etapa | Conteúdo | Condição |
+|---|---|---|
+| **A. Migração 1, aditiva** | Estruturas protegidas, com a gravação de atos desativada | Autorização futura |
+| **B. Compatibilidade da aplicação** | Implementar e validar arquivamento, mensagens de erro e importação | Etapa A concluída; autorização própria |
+| **C. Abertura da gravação** | Operação independente | AB-1 a AB-10 cumpridas |
+| **D. Migração 2, ativação** | Verificações comerciais e proteções adicionais, incluindo as decisões antigas (H3.2) | Etapa C validada; autorização própria |
+
+Completa a estratégia de duas migrações (13.4 e 15.8). É um contrato de implementação futura e **não autoriza executar nenhuma etapa**.
+
+### 17.5 Dependências
+
+| Área | Efeito previsto |
+|---|---|
+| Produtos | Com atos, a eliminação comum é recusada, mesmo que só uma das ofertas os tenha |
+| Ofertas | Com atos, só se arquivam. A mudança de produto não pode deixar o produto original desprotegido |
+| Entregáveis | Continuam a apagar-se em cascata com ofertas sem atos |
+| Decisões anteriores | Proteção completa só na Etapa D |
+| Histórico comercial | Começa no primeiro ato gravado, depois da Etapa C; sem atos retroativos |
+| RLS | Leitura só pelo dono. As ações das chaves estrangeiras não passam pelo RLS |
+| Importação | Não altera nem restaura arquivados. Uma oferta recriada com o mesmo id não pode herdar atos antigos |
+| Arquivamento | Tem de existir antes da Etapa C |
+| Exclusão de contas | Bloqueada por T1.2 |
+| MVP-1B | Sem mudanças ao gerar e aprovar até à Etapa D. Os testes que apagam produtos têm de ser adaptados quando houver atos |
+| VendaFlow Brain | Os atos passam a ser histórico consultável; arquivados não alimentam novas gerações |
+
+**As verificações funcionais da tabela futura ainda não foram realizadas** (critérios T1-1 a T1-9 da 16.8).
+
+### 17.6 Riscos residuais
+
+1. Até às etapas A a D, apagar um produto ou uma oferta continua a apagar textos e decisões.
+2. A exclusão de contas pode falhar ou apagar histórico, conforme a ligação escolhida.
+3. Criar as ligações pode bloquear por momentos as gravações em `ofertas` e `produtos`.
+4. Repor uma versão antiga da aplicação depois da Etapa C mostra erros técnicos ao apagar, mas não perde dados.
+5. Quem administra a base pode sempre apagar atos.
+6. A base de testes não está acessível nesta sessão; sem ela, nenhuma hipótese pode ser confirmada.
+
+### 17.7 Estado depois da deliberação
+
+| Item | Estado |
+|---|---|
+| T1 e T1.1 | **APROVADAS**, por implementar |
+| T1.2 | **PENDENTE** de validação técnica e legal |
+| T2 a T5 | PENDENTES |
+| D-1C-7 a D-1C-9 | **APROVADAS**, por implementar |
+| H1, H1.1, H2, H3, H3.1 e H3.2 | **APROVADAS**, por implementar |
+| D-1C-10 a D-1C-14, H4 e H5 | PENDENTES |
+| Retenção, eliminação definitiva e revisões incompletas | PENDENTES |
+| MVP-1C1 | **AINDA NÃO APROVADA** |
+| MVP-1C2 e MVP-1C3 | **NÃO AUTORIZADAS** |
+| Migrações 1 e 2 | **NÃO AUTORIZADAS** |
+
+O PRD-V2 não muda: fases, 9 departamentos, 21 agentes, VendaFlow Brain, estratégia comercial, fluxos de inteligência, ofertas, anúncios e monitorização. As decisões reforçam a integridade do sistema.
