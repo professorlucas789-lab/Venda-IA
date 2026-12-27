@@ -871,3 +871,161 @@ Dependências:
 | H3.2 | Decisões antigas também impedem apagar, a partir da migração 2 |
 
 Continuam pendentes H4, H5, D-1C-10 a D-1C-14, a retenção do histórico e a revisão incompleta. A MVP-1C1 continua não aprovada; a MVP-1C2, a MVP-1C3 e as duas migrações continuam não autorizadas.
+
+## 15. Deliberação formal — H1, H1.1, H2, H3, H3.1 e H3.2
+
+> **DATA:** 27/12/2026. **ESTADO: APROVADAS PELO PROPRIETÁRIO**, por aprovação expressa, com os limites técnicos indicados abaixo.
+> **A aprovação é arquitetural.** Não autoriza código, SQL, migrações, RLS, commit, push, publicação, 1C2 nem 1C3. Cada um exige Micro-PRD e autorização próprios.
+> **Leitura do documento:** as secções 1 a 14 ficam intactas, como histórico. Onde a contradigam, prevalece esta secção. O restante detalhe da secção 14 é referência de trabalho, a confirmar no Micro-PRD de cada migração.
+> **Enquanto não houver implementação, a aplicação funciona como antes.**
+
+### 15.1 H1: alteração material invalida a aprovação — APROVADA
+
+1. Toda a alteração material invalida a aprovação comercial existente.
+2. A sequência A → B → A **não** restaura a aprovação. É preciso um novo ato.
+3. Gravar sem alterar nada, ou alterar só campos não materiais, não invalida.
+4. O histórico anterior permanece.
+
+**Limite técnico:** a validação não pode depender só de comparar o conteúdo atual. Exige um **contador de revisão material**, persistido e controlado pela base de dados, que avança apenas com alterações materiais.
+
+**Âmbito material:** preço comercial relevante, promessa, garantia, quantidade, condições de entrega, produto associado, preço de venda do produto e outras condições que alterem a promessa comercial. A distinção entre campos materiais e não materiais segue a 12.4 e a 14.1.
+
+### 15.2 H1.1: reutilizar um texto idêntico — APROVADA
+
+Um texto idêntico pode voltar a ser usado depois de uma nova aprovação comercial válida, se **todas** estas condições se cumprirem:
+1. A oferta atual foi novamente aprovada, com um novo ato registado.
+2. A versão material atual está identificada.
+3. Não há bloqueios comerciais.
+4. O texto é compatível com os dados atuais.
+5. A validade do parecer do Revisor está confirmada, conforme o contrato.
+
+A aprovação histórica não é restaurada: o ato antigo continua histórico. **Reutilizar o conteúdo não é reutilizar automaticamente a aprovação.**
+
+### 15.3 H2: classificação pelo contexto — APROVADA
+
+| Nível | Aplica-se a |
+|---|---|
+| **1. Aviso** | Termos sensíveis que exigem atenção, sem alegação necessariamente proibida |
+| **2. Confirmação humana** | Afirmações ambíguas: exigem esclarecer o significado e uma declaração explícita |
+| **3. Bloqueio** | Afirmações incompatíveis com restrições aplicáveis, contraditórias ou sem a evidência obrigatória |
+
+**Sétimo caso de bloqueio** (junta-se aos seis da 13.2): alegação incompatível com as regras aplicáveis à plataforma de anúncios, **quando a incompatibilidade estiver fundamentada e identificada**. Substitui a redação "proibida pela sua natureza" da 14.2.
+
+A classificação distingue: negação legítima, advertência de segurança, alegação terapêutica, promessa de resultado, testemunho, comparação comercial, afirmação estatística e expressão ambígua.
+
+**Limites técnicos:**
+- Uma palavra isolada não é prova suficiente de infração.
+- A confirmação humana não transforma uma afirmação proibida em permitida.
+- A ferramenta não garante a aprovação de anúncios pela Meta, e a interface não o pode sugerir.
+- As políticas oficiais da Meta têm de ser verificadas antes da implementação (NÃO VERIFICADO).
+
+### 15.4 H3: arquivamento lógico — APROVADA
+
+Aplica-se a produtos e ofertas com histórico comercial protegido. O arquivamento:
+1. preserva as relações históricas, as decisões anteriores e a rastreabilidade;
+2. impede novas utilizações comerciais e novas gerações;
+3. não restaura aprovações antigas.
+
+A eliminação comum é bloqueada quando existir histórico comercial protegido.
+
+**Salvaguarda operacional:** o bloqueio só pode ser ativado quando a interface já tiver uma alternativa funcional de arquivamento. A migração aditiva não ativa bloqueios antes dessa condição.
+
+**A avaliar antes de implementar:** chaves estrangeiras, eliminação em cascata, consultas, RLS, exclusão de contas, retenção e eliminação definitiva autorizada. **A política de retenção não está aprovada.**
+
+### 15.5 H3.1: uma revisão registada é histórico protegido — APROVADA
+
+| Situação | Histórico protegido? |
+|---|---|
+| Rascunho não revisto | Não |
+| Revisão iniciada mas não persistida | Não: não existe registo na base |
+| Revisão formalmente registada, sem aprovação | **Sim** |
+| Aprovação comercial concluída | **Sim** |
+
+A falta de aprovação não autoriza a eliminação comum. O produto e a oferta relacionados preservam a rastreabilidade. A gravação e a retenção de revisões incompletas continuam pendentes.
+
+### 15.6 H3.2: decisões históricas anteriores — APROVADA
+
+As decisões já existentes também ficam protegidas contra a eliminação comum. **A ativação depende da validação da migração 2.**
+
+**Limites técnicos:**
+- Preservar os registos existentes, sem reescrever aprovações antigas.
+- Não gerar atos retroativos fictícios: uma oferta antiga sem ato fica sem ato.
+- Verificar relações e integridade; testar a eliminação e a exclusão de contas.
+- A proteção **não autoriza retenção ilimitada de dados pessoais**. A eliminação definitiva terá procedimento próprio e controlado, segundo os requisitos legais aplicáveis.
+
+### 15.7 Contratos afetados
+
+Os textos originais não foram alterados. Os outros documentos têm de ser harmonizados antes de o código correspondente mudar.
+
+| Contrato | Efeito |
+|---|---|
+| D-1C-7 | H1 define a reavaliação: por alteração, e não por conteúdo |
+| D-1C-8 | Sete casos de bloqueio, em vez de seis; classificação pelo contexto |
+| D-1C-9 | O ato guarda também a versão material e o significado declarado |
+| Regra I7 (12.4) | "Repor o conteúdo aprovado volta a dá-la" **deixa de valer** |
+| Regras I5 e I6 (12.4) | Comparar o instantâneo já não basta: conta também a versão material |
+| Salvaguarda 1 | O texto depende da aprovação em vigor; H1.1 define quando pode voltar a servir |
+| Salvaguarda 2 | Concretizada por H3, H3.1 e H3.2; a retenção continua aberta |
+| Salvaguarda 3 | A classificação de H2 aplica-se também aos textos por modelos |
+| Salvaguarda 4 | Mais testes: contador, arquivo, eliminação e exclusão de contas |
+| MVP-1A, 3.2 e 3.3 | Mais condições para gerar e aprovar; a eliminação em cascata das versões deixa de ser aceite quando houver histórico protegido |
+| MVP-1A, 2.1 e 7: camada 1 do Revisor | Reprova por termo; tem de passar a usar a classificação de H2 (D-1C-12) |
+| MVP-1B, contexto de geração | Guarda também a versão material e a aprovação usadas |
+| Integridade, 7.4: `decidir_entregavel` | Ao aprovar, verifica a aprovação em vigor, a versão material e o arquivamento. As permissões não mudam |
+| Integridade, 7.4: `decisoes_entregaveis` | A exceção da cascata terá de ser revista na migração 2 |
+| VendaFlow Brain | Arquivados não alimentam novas gerações; continuam como histórico |
+
+### 15.8 Separação entre migrações
+
+A estratégia de duas migrações mantém-se. **Nenhuma está autorizada.** A ordem final depende de uma auditoria técnica futura.
+
+| Migração 1: aditiva | Migração 2: ativação |
+|---|---|
+| Estrutura de atos comerciais | Validação comercial obrigatória |
+| Contadores de revisão material | Bloqueios de aprovação |
+| Campos de arquivamento | Verificação da versão material |
+| Funções auxiliares necessárias | Proteção dos textos desatualizados |
+| Políticas de segurança específicas | Proteção das decisões antigas e compatibilidade com o arquivamento |
+
+A migração 1 não pode interromper funcionalidades atuais nem ativar bloqueios incompatíveis com a interface existente.
+
+### 15.9 Pontos técnicos a resolver antes da migração 1
+
+Resultam de cruzar a deliberação com o código. Nenhum fica decidido aqui.
+
+| # | Ponto | Porquê |
+|---|---|---|
+| T1 | **Intervalo sem proteção** | Se os atos começarem a ser gravados antes de o bloqueio estar ativo, apagar a oferta apaga-os em cascata, contra H3.1. A 14.5 punha a ligação que impede apagar na migração 1; a 15.4 só a permite depois da interface. Alternativas: criar a ligação na migração 1 e não gravar atos até haver arquivamento, ou gravá-los só depois da migração 2 |
+| T2 | **"Condições de entrega" não é um campo** | A oferta só tem o pagamento na entrega; prazo e zona aparecem apenas em texto livre. Alterar esses textos já conta como alteração material, mas uma condição que não esteja escrita não é detetada |
+| T3 | **O sétimo caso depende das políticas da Meta** | Exige incompatibilidade fundamentada e identificada: regra, fonte e data. Até essa verificação, o caso não pode ser aplicado. Falta decidir o tratamento provisório dessas frases |
+| T4 | **Textos aprovados e nova aprovação da oferta** | Um texto aprovado é imutável e não aceita outra decisão. Falta definir como se regista que voltou a servir (15.2) sem reutilizar automaticamente a aprovação antiga |
+| T5 | **Validade do parecer do Revisor** | Falta definir quando caduca, por exemplo se as regras mudarem |
+
+### 15.10 Riscos remanescentes
+
+1. As regras ainda não protegem nada: apagar uma oferta ou um produto continua a apagar textos e decisões.
+2. O contador e o arquivamento mexem em `ofertas` e `produtos`, as tabelas centrais da aplicação.
+3. A classificação automática não apanha todas as alegações (0 de 4 com palavras fora da lista, 14.2). A revisão de todos os campos continua a ser necessária.
+4. O utilizador pode declarar um significado errado; fica registado, mas não é impedido.
+5. Provas e fontes podem conter dados pessoais, difíceis de apagar num histórico imutável.
+6. O bloqueio de eliminação pode impedir a exclusão de contas: HIPÓTESE a testar.
+
+### 15.11 Estado depois da deliberação
+
+| Item | Estado |
+|---|---|
+| H1, H1.1, H2, H3, H3.1 e H3.2 | **APROVADAS**, por implementar |
+| D-1C-7 a D-1C-9 e salvaguardas 1 a 4 | **APROVADAS**, por implementar |
+| D-1C-10 a D-1C-14 | PENDENTES |
+| H4 e H5 | PENDENTES |
+| Pontos T1 a T5 | PENDENTES |
+| Política de retenção, eliminação definitiva e revisões incompletas | PENDENTES |
+| Políticas da Meta | NÃO VERIFICADO |
+| Compatibilidade com a exclusão de contas | NÃO VERIFICADO |
+| Cópia de segurança da produção | NÃO VERIFICADO |
+| Testes funcionais de segurança | PENDENTES |
+| MVP-1C1 | **NÃO APROVADA** |
+| MVP-1C2 e MVP-1C3 | **NÃO AUTORIZADAS** |
+| Migrações 1 e 2 | **NÃO AUTORIZADAS** |
+
+O PRD-V2 não muda: fases, 9 departamentos, 21 agentes, VendaFlow Brain, investigação comercial, pesquisa de produtos, análise de concorrentes, ofertas, anúncios, monitorização e fluxo estratégico. As decisões reforçam a segurança transversal do sistema.
