@@ -317,3 +317,199 @@ Sem alterações a D-1C-4. A IA não propõe nem altera preço, kits, quantidade
 | D-1C-14 | Leitura do critério 1C1.3 | a) "número" são algarismos e números por extenso; "metade", "dobro" e "número um" ficam para a confirmação humana · b) incluir também esses | **a** | A confirmação de todos os campos (1C3.7) cobre estes casos. Com b, a 1C1 precisa de mais uma correção |
 
 **Ordem de dependência:** D-1C-7 e D-1C-8 primeiro; D-1C-9 decide a arquitetura; as restantes dependem dela. A 1C2 e a 1C3 não começam por efeito desta secção.
+
+## 12. Consolidação D06: guardar, validar e registar (D-1C-7, D-1C-8 e D-1C-9)
+
+> Estado: **PROPOSTA PARA APROVAÇÃO FINAL DO PROPRIETÁRIO** (MVP-1C-D06, 27/12/2026). Nada nesta secção está aprovado nem em vigor. As secções 1 a 11 ficam como estavam; onde esta secção propõe outra coisa, vale o texto aprovado até haver decisão expressa.
+> Não inclui SQL e não autoriza a 1C2, a 1C3 nem nenhuma migração.
+
+### 12.1 Evidências usadas
+
+| Auditoria | O que trouxe | Situação |
+|---|---|---|
+| D03 | Comparação das alternativas e recomendação da C mínima | Usada |
+| D04 | Contrato de persistência, permissões, concorrência e vias de contorno; correção da D03: duas migrações, e não uma | Usada |
+| D05 | O projeto `vendaflow-testes` respondeu a 27/12/2026; Preview e Development apontam para testes, Production para produção; a ligação usada na auditoria não lhe dá acesso | Usada |
+| D05-V01 a D05-V07 | Verificações pedidas para esta consolidação | **NÃO RECEBIDAS:** não estão no repositório nem foram entregues na D06. Nenhuma conclusão desta secção depende delas. Até serem juntas, as migrações, o RLS e as permissões da base de testes ficam NÃO VERIFICADOS aqui |
+
+### 12.2 D-1C-7: guardar não é aprovar (PROPOSTA)
+
+| Ato | O que faz | O que não faz |
+|---|---|---|
+| **Guardar** | Grava a oferta como rascunho, como hoje | Não confirma afirmações nem aprova |
+| **Rever afirmações** | O utilizador confirma, corrige ou retira cada uma | Não aprova a oferta |
+| **Aprovar oferta** | Decisão explícita, com a revisão completa e a margem > 0 | Não aprova textos e **não autoriza publicação** |
+
+- Uma oferta sem aprovação registada é rascunho. Isto inclui todas as que já existem e as importadas.
+- Aprovar textos (MVP-1B) e autorizar a publicação (PRD-V2, 7.3) continuam a ser decisões separadas.
+
+| # | Critério | Evidência |
+|---|---|---|
+| D7.1 | Guardar, editar ou importar uma oferta cria 0 aprovações | `vitest` + SQL |
+| D7.2 | Uma revisão completa, sem o ato de aprovar, deixa a oferta em rascunho | `vitest` + SQL |
+| D7.3 | O servidor e a base recusam aprovar sem uma revisão completa da versão atual | `vitest` + SQL |
+| D7.4 | Aprovar uma oferta não muda o estado de nenhum texto e não faz pedidos para fora da aplicação | `vitest` |
+
+### 12.3 D-1C-8: três níveis de validação (PROPOSTA)
+
+| Nível | Quando se aplica | Como se resolve | Trava a aprovação? |
+|---|---|---|---|
+| **A. Aviso informativo** | Opinião ou benefício subjetivo ("mais conforto") | Não precisa de resposta | Não |
+| **B. Confirmação humana obrigatória** | Compromisso ou facto que só o utilizador conhece: garantia com condições, entrega, pagamento, bónus, stock com data | Confirmar, corrigir ou retirar, um a um | Sim, enquanto estiver pendente |
+| **C. Bloqueio** | Sem evidência onde ela é exigida (11.3); contradiz os dados ou as restrições; termo de risco da Meta | Ver abaixo | Sim, até ser resolvido |
+
+Saídas de um bloqueio:
+- **Falta de evidência:** corrigir, retirar ou indicar a fonte.
+- **Contradição ou termo de risco:** só corrigir ou retirar. Uma fonte não resolve a contradição.
+
+**Evidência adequada (MVP):** identifica o documento, a pessoa ou a ligação, e a data. O sistema verifica se os dois estão preenchidos, **não se são verdadeiros**.
+
+Se uma afirmação couber em dois níveis, aplica-se o mais exigente. A tabela 11.3 continua a definir as 12 categorias.
+
+**Limites que a interface tem de mostrar:**
+1. A confirmação humana é uma declaração do utilizador. **Não é uma verificação independente.**
+2. Zero avisos quer dizer que as regras não encontraram nada. **Não prova que o texto é verdadeiro.**
+
+| # | Critério | Evidência |
+|---|---|---|
+| D8.1 | Só com avisos A, a revisão pode ficar completa; com 1 item B pendente, não | `vitest` |
+| D8.2 | Um item C por falta de evidência não aceita "Confirmar" sem fonte e data | `vitest` + SQL |
+| D8.3 | Um item C por contradição ou termo de risco não aceita "Confirmar", mesmo com fonte | `vitest` |
+| D8.4 | Com dois níveis possíveis, o resultado é o mais exigente | `vitest` |
+| D8.5 | Com 0 avisos, todos os campos que vão para o cliente aparecem na revisão, com o texto do critério 1C3.11 | Browser |
+| D8.6 | Classificar e rever faz 0 chamadas à IA e cria 0 execuções | `vitest` |
+
+### 12.4 D-1C-9: histórico próprio de revisões e aprovações (PROPOSTA)
+
+**Alternativa C mínima:** uma tabela nova, só de acrescentar, onde cada linha é uma revisão ou uma aprovação. Substitui a recomendação **b** da 11.11: em `contexto_geracao` só se podia registar uma aprovação ao gerar textos, e gerar custa dinheiro.
+
+| Conteúdo de cada ato | Obrigatório |
+|---|---|
+| Tipo (`revisao` ou `aprovacao`), oferta e número de ordem | Sim |
+| Responsável (utilizador da sessão) e data (relógio da base) | Sim |
+| Instantâneo dos campos materiais da oferta e do produto, construído pela base | Sim |
+| Afirmações: campo, trecho exato, categoria, nível, origem e estado (`pendente`, `confirmada`, `corrigida`, `retirada`) | Sim |
+| Fonte e data da fonte | Só nos bloqueios por falta de evidência |
+| Revisão que a aprovação aceita | Só na aprovação |
+| Versão das regras e dos modelos; chave do clique | Sim |
+| Nota do utilizador | Não |
+
+**Campos materiais.** Oferta: nome, ângulo, headline, promessa, bónus, garantia, preço, quantidade, pagamento na entrega, objeções e mensagem de WhatsApp. Produto: nome, tipo, público, promessa, provas e restrições. O número de WhatsApp e os custos ficam de fora; a margem é recalculada ao aprovar e ao gerar.
+
+**Invariantes:**
+
+| # | Regra |
+|---|---|
+| I1 | Um ato nunca é alterado; corrigir é acrescentar outro |
+| I2 | Só o servidor escreve, por funções da base. O utilizador só lê os seus atos |
+| I3 | O responsável vem da sessão verificada, nunca do pedido do navegador |
+| I4 | Não há aprovação com pendentes, com bloqueios por resolver ou com margem ≤ 0 |
+| I5 | Aprovar exige uma revisão completa com o mesmo instantâneo |
+| I6 | A oferta está aprovada só se o instantâneo da última aprovação for igual aos dados atuais. O estado é calculado, não gravado |
+| I7 | Qualquer alteração material, na oferta ou no produto e por qualquer via, retira a aprovação. Repor o conteúdo aprovado volta a dá-la |
+| I8 | A mesma chave de clique nunca cria dois atos |
+| I9 | Um texto só pode ser aprovado se foi feito a partir da oferta aprovada e atual |
+| I10 | Nenhum ato publica, gasta dinheiro ou chama a IA |
+
+| # | Critério | Evidência |
+|---|---|---|
+| D9.1 | Outro utilizador e o anónimo veem 0 atos | SQL |
+| D9.2 | Inserir, alterar, apagar ou esvaziar a tabela é recusado a `anon`, `authenticated` e `service_role` | SQL |
+| D9.3 | Alterar cada campo material, um a um, retira a aprovação; mudar o número de WhatsApp não | `vitest` + SQL |
+| D9.4 | Alteração e aprovação simultâneas nunca deixam aprovado um conteúdo que não foi revisto | Teste com duas ligações |
+| D9.5 | Uma falha a meio deixa 0 atos gravados; um clique repetido devolve o mesmo ato | SQL |
+| D9.6 | Security Advisor sem alertas novos | Painel do Supabase |
+
+### 12.5 Duas migrações separadas
+
+| | Migração 1: acrescentar | Migração 2: ativar |
+|---|---|---|
+| Conteúdo | Tabela, RLS e funções novas | Verificações em `criar_versao_entregavel` e `decidir_entregavel` |
+| Efeito no que existe | Nenhum | Passa a recusar gerar ou aprovar textos sem oferta aprovada e atual |
+| Quando | Depois do contrato aprovado e da base de testes verificada | Depois de o servidor e a interface estarem publicados e validados, sem gerações em curso |
+| Reversão | Remover só se não houver atos; com atos, a reversão recusa-se | Repor as versões anteriores das duas funções |
+
+**Porque não numa só:** entre a migração e a publicação do código, a aplicação atual deixaria de conseguir gerar e aprovar textos.
+
+**Intervalo entre as duas:** o servidor já verifica, mas a base ainda não. A chamada direta a `decidir_entregavel` continua possível, como hoje. O intervalo deve ser curto.
+
+Ordem: contrato aprovado → base de testes verificada → migração 1 em testes → RLS → servidor → vias de acesso → interface → migração 2 em testes → regressão. A produção segue a mesma ordem, com plano e autorização próprios. Se a migração 2 estiver ativa, reverte-se antes de repor uma publicação anterior.
+
+### 12.6 Contratos anteriores afetados
+
+Nenhum destes textos foi alterado. A coluna da direita só vale se o proprietário aprovar.
+
+| Contrato em vigor | O que mudaria |
+|---|---|
+| Secção 1: "Guardar é a aprovação" | **Substituído** pela D-1C-7 |
+| D-1C-5 (a) e secção 10, limite 1: as regras assinalam, não bloqueiam | **Completado** pela D-1C-8. A verificação continua sem IA |
+| 1C5.2: a oferta é guardada e geram-se os textos | Rever e aprovar entram entre os dois passos |
+| 11.11, D-1C-9: recomendação b | A recomendação passa a c |
+| 11.7: 1CV.4, 1CV.7 e 1CV.12 | Passam a depender da D-1C-9 (c), com migração |
+| MVP-1A, princípio 6, 7 e T13: um botão para gerar | Antes de gerar, a oferta tem de estar aprovada |
+| MVP-1A, 2.2: `contexto_geracao` com preço, quantidade e promessa | Passa a ser cumprido e guarda também a aprovação usada. Hoje não é cumprido (11.1, n.º 10) |
+| MVP-1A, 3.2: condições para criar e aprovar versões | Mais uma condição: oferta aprovada e atual |
+| Integridade, 7.4: `decidir_entregavel` | Mais uma verificação ao aprovar; as permissões ficam iguais |
+| Integridade, 6.2: matriz de permissões | Funções novas só para `service_role`. `decidir_entregavel` continua a única exceção |
+| MVP-1A, 7 (n.º 8) e T10: textos por modelos sem alterações | Só muda com decisão própria (12.8, D-1C-11) |
+
+A regra do PRD-MVP 5.4 não muda: CPA máximo < 1.000 Kz e risco de políticas do suplemento continuam a ser avisos.
+
+### 12.7 Ressalvas técnicas e riscos residuais
+
+| # | Ressalva | Tratamento proposto | O que fica por resolver |
+|---|---|---|---|
+| R1 | Um texto antigo pode ser aprovado depois de a oferta mudar | I9 e migração 2 | Textos já aprovados são imutáveis: ficam no histórico e a interface tem de avisar |
+| R2 | `decidir_entregavel` aceita chamadas diretas com a sessão do utilizador | Verificação dentro da função, só ao aprovar; rejeitar continua possível | O intervalo entre as migrações (12.5) |
+| R3 | Comparar e gravar em momentos diferentes deixa passar uma alteração simultânea | Comparação na mesma transação, com bloqueio por ordem fixa: produto, oferta, texto. `decidir_entregavel` hoje só bloqueia o texto | A data não pode ser comparada em milissegundos: a aplicação perde precisão ao convertê-la |
+| R4 | "Entrega rápida", "Acesso imediato depois do pagamento" e "Respondemos rápido" estão escritos nos modelos (`copy.ts`) sem confirmação | Tratá-los como afirmações B ou retirá-los | Decisão D-1C-11. São criados no navegador: o servidor não impede a cópia |
+| R5 | A importação grava ofertas e produtos diretamente na base | Uma importação nunca traz aprovações; I7 deteta as alterações | Validar também os textos importados, que entram como rascunho |
+| R6 | O painel mostra botões para copiar textos da IA reprovados ou por aprovar | Copiar só textos aprovados e atuais | Precisa de autorização: altera a MVP-1B |
+| R7 | Apagar uma oferta apagaria o histórico dela | Nenhum até haver decisão (12.8) | Perda da prova do que foi confirmado |
+| R8 | O reconhecimento automático falha nos dois sentidos (11.1) | Mostrar todos os campos na revisão | Um utilizador que confirma sem ler continua a ser possível |
+| R9 | Um bloqueio errado trava uma frase legítima (7 de 18 factos confirmados tiveram aviso indevido na R04) | Reescrever a frase; não há botão para ignorar | Pode cansar o utilizador: medir na 1C4 |
+| R10 | A base não repete as regras em TypeScript | A base verifica a estrutura, os estados e as fontes | A classificação depende do servidor |
+
+### 12.8 Impactos, custos e decisões
+
+**MVP-1B:** geração, correção e nova tentativa exigem a oferta aprovada, com recusa antes da reserva ($0). "Corrigir" verifica antes de gravar a decisão. Um texto sem instantâneo não pode ser aprovado depois da migração 2; é preciso gerar outro. O Revisor só passa a receber as confirmações com a D-1C-12.
+
+**VendaFlow Brain e roadmap:** as fases, os 9 departamentos, os 21 agentes e a evolução comercial do PRD-V2 ficam iguais.
+- O PRD-V2 já pede uma "oferta aprovada" ao Copywriter de Conteúdo, ao Copywriter de Conversa e ao Designer de Página (4.2). A D-1C-7 define o que isso significa.
+- Os agentes seguintes podem ler a mesma oferta aprovada, com as fontes, em vez de cada um voltar a interpretar o texto.
+- Confirmar uma afirmação não cria um tipo novo de validação (6.3) e nunca conta como validação comercial.
+
+**Custo e complexidade:**
+
+| Parte | Custo de IA | Complexidade |
+|---|---|---|
+| Rever e aprovar | $0 | Média: rota e interface novas |
+| Migração 1 | $0 | Média: segue o modelo de `decisoes_entregaveis` |
+| Migração 2 | $0 | **Alta:** muda duas funções em uso em produção |
+| Revisor com confirmações (D-1C-12) | Um pouco mais por geração; por medir | Média |
+
+Os limites continuam $0,50 / $5 / $30. Para o utilizador, o custo é mais um passo antes de gerar.
+
+**Dependências:** decisão do proprietário; acesso à base de testes com as 10 migrações e o RLS verificados; cópia de segurança da produção confirmada antes de qualquer migração (NÃO VERIFICADA).
+
+**Decisões pedidas ao proprietário (POR APROVAR):**
+
+| # | Proposta |
+|---|---|
+| D-1C-7 | b: guardar é rascunho; rever e aprovar são atos próprios |
+| D-1C-8 | b: três níveis, com a definição da 12.3 |
+| D-1C-9 | **c:** histórico próprio, com duas migrações |
+
+**Continuam pendentes:**
+
+| Decisão | O que a D-1C-9 (c) mudaria |
+|---|---|
+| D-1C-10 (ofertas escritas à mão) | Sem ela, falta definir se I4 se aplica a todas as ofertas |
+| D-1C-11 (textos por modelos) | A opção b passa a ser possível, porque já há registo da aprovação |
+| D-1C-12 (Revisor) | As confirmações passam a existir na base |
+| D-1C-13 (oferta alterada depois do texto) | I9 cobre os textos por aprovar; falta decidir os já aprovados |
+| D-1C-14 (critério 1C1.3) | Nada |
+| Retenção do histórico | Apagar com a oferta, ou impedir apagar ofertas aprovadas e arquivá-las |
+| Revisão incompleta | Guardar o progresso, ou perdê-lo ao fechar a página |
+
+**Fica para depois:** ficheiros de prova, prova reutilizável por produto, registo do agente que escreveu cada afirmação e verificação independente das fontes.
