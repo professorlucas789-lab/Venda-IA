@@ -146,7 +146,9 @@ describe("1C1.3 — regras grátis", () => {
 
   it("extrai números em algarismos e por extenso, sem confundir artigos nem partes de palavras", () => {
     expect(extrairNumeros("Um quintal, uma luz, noventa e uma casas, 1.500 pessoas e 2,5 metros").map((n) => n.valor)).toEqual([1500, 2.5, 91]);
-    expect(extrairNumeros("dezena, milagre, centro, seiscentas")).toEqual([]);
+    expect(extrairNumeros("milagre, centro, cemitério, dezembro")).toEqual([]);
+    // R01: antes não se liam, e "Uma centena de clientes" passava sem aviso.
+    expect(extrairNumeros("dezena, seiscentas").map((n) => n.valor)).toEqual([10, 600]);
   });
 });
 
