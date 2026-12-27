@@ -308,12 +308,16 @@ Observações (não bloqueiam): o texto simulado é fixo e fala de entrega num i
 
 Observações novas (backlog, não bloqueiam): (1) o Copywriter escreve com a grafia do Acordo de 1990, que Angola não aplica, e o Revisor reprova por isso: pôr a regra de grafia angolana nas instruções do Copywriter, ou as correções esgotam-se; (2) o assistente "Preparar a IA" mostra "Ligação testada: a chave foi recusada", resultado de um teste antigo (HIPÓTESE: da chave apagada na D), apesar de a chave atual funcionar; (3) no `vendaflow-testes`, o gasto do mês inclui $3,00 fictícios das provas C.5 (só em testes).
 
-## 14. Resultado da etapa 1B7 (20/12/2026, em curso)
+## 14. Resultado da etapa 1B7 (20–27/12/2026, concluída)
 
 | Critério | Resultado | Evidência |
 |---|---|---|
 | 1B7.1 Diagnóstico só de leitura (`supabase/verificacao/1B7_diagnostico.sql`) | **PASS** | SQL Editor de produção ("Org PRO / vendaflow"): `PASS=9 FAIL=0` (E-b presente; 1B1 ausente; histórico com 9 versões, a última `20261220120000`; 0 execuções abertas) |
 | 1B7.2 Migração 1B1 (autorizada pelo PO: "Autorizo a migração") | **PASS** | Verificação só de leitura `supabase/verificacao/1B7_verificacao_producao.sql` (ensaiada numa cópia do esquema de produção: antes 3/6, depois 9/0). Produção: antes `PASS=3 FAIL=6` (V1–V5, V8); `20261221120000_entregaveis_escrita_servidor.sql` no SQL Editor: "Success. No rows returned"; depois V1–V9 todas PASS (colunas, 5+5 funções, EXECUTE só `service_role`, 4 auxiliares sem EXECUTE, `service_role` sem CRUD, `authenticated` só lê, índice, 0 abertas) |
 | 1B7.3 Histórico e Security Advisor | **PASS** | CLI 3.7.0 no PC do PO (palavra-passe por `Read-Host -AsSecureString`, 16 caracteres): `repair --status applied 20261221120000`; `migration list`: 10 versões iguais em Local e Remote. Security Advisor de produção: 0 errors, 0 warnings, 0 suggestions |
-| 1B7.4–1B7.6 | Por fazer | Antes do 1B7.4: 536 testes PASS e `tsc` sem erros no `mvp-1`; `main` avança por fast-forward (32 commits) |
+| 1B7.4 Push para o `main` (autorizado pelo PO: "Autorizo publicar") | **PASS** | Antes: 536 testes PASS e `tsc` sem erros no `mvp-1`. O `main` avançou por fast-forward (32 commits) para `e0528fd`; `dpl_33LT4aGC4PpD9A8Wa2Jt4gmxSjMF` READY; o site devolve 307 para `/login`. Reversão: promover `dpl_65nZ3dxQ1qsPVFDXj4UtUpmjVeZU` |
+| 1B7.5 Uma geração real em produção (autorizada pelo PO a 27/12/2026: "Autorizo a geração") | **PASS** | A conta de produção não tinha produtos; o PO criou um produto e a oferta "Teste AP4". Sem o aviso "IA simulada". Versão 1 "Precisa de correção": o Revisor reprovou (pagamento na entrega não declarado na oferta). SQL: copywriter `concluida` $0,048264 (1 596/2 094 tokens); revisor `concluida` $0,041840 (2 735/1 545); total $0,0901 = "Custo desta versão: $0,09"; eventos `reservada>iniciada>concluida` nas 2; 0 execuções abertas; modelo `claude-opus-5-5` |
+| 1B7.6 Logs de produção | **PASS** | Última hora: 0 registos error/fatal/warning |
+
+Observações (não bloqueiam): (1) o produto está como "Infoproduto", mas as provas falam de entrega física (dados introduzidos pelo PO); (2) os textos misturam "você" e "tu" e usam a grafia do Brasil, o que confirma a necessidade da regra da grafia de Angola antes da 1B8.
 
