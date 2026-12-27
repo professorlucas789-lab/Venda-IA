@@ -279,13 +279,17 @@ Revisão da definição de pronto: 0 `TODO`/`FIXME`/`console.log` nos ficheiros 
 
 **Etapa 1B5 concluída (20/12/2026): 1B5.1–1B5.3 PASS.** Próxima: 1B6 (Preview). Precisa da 1B0, que está do lado do PO: uma chave Anthropic de testes, com limite próprio, só no Preview. Precisa também da decisão sobre `IA_MODO=simulado` no Preview (secção 10).
 
-## 12. Resultado da etapa 1B0 (20/12/2026, pelo PO)
+## 12. Resultado da etapa 1B0 (20–27/12/2026, pelo PO, concluída)
 
 | Critério | Resultado | Evidência |
 |---|---|---|
 | 1B0.1 Chave só para testes, num workspace com limite próprio (≤ $5/mês) | **PASS** | Chave `vendaflow-preview-1b6` criada na consola da Anthropic: escopo só no workspace `vendaflow-testes`, sem acesso à Admin API, expira a 27/12/2026, ligada à conta do PO. Workspace `vendaflow-testes`: limite de gasto mensal **US$ 5**, gasto US$ 0,00, renova a 01/01/2027. Evidência: capturas do formulário e dos limites, sem a chave. A chave não passou pelo chat |
 | 1B0.2 `ANTHROPIC_API_KEY` de Preview = chave de testes (Sensitive); Production inalterada | **PASS** | Metadados da Vercel lidos sem desencriptar: entrada nova `sensitive`, alvo só `preview`, sem ramo específico; a entrada de `production` (12/12/2026) está igual, sem `updatedBy`. Ainda sem publicação nova: o Preview só recebe a chave na próxima publicação a partir do Git |
-| 1B0.3 (D-1B-3) Workspace "vendaflow" com $30/mês e chave própria para Production | **NÃO FEITO** | Não é preciso para a 1B6 (só Preview). Tem de estar feito antes da publicação em produção (1B8) |
+| 1B0.3 (D-1B-3) Workspace "vendaflow" com $30/mês e chave própria para Production | **PASS** (27/12/2026) | Workspace `vendaflow` com limite de gasto mensal **US$ 30** (captura do PO). Chave `vendaflow-production`: escopo só nesse workspace, sem Admin API, sem expiração; não passou pelo chat. Vercel (metadados, sem desencriptar): entrada de `production` atualizada às 18:45 de Luanda, `sensitive`, alvo só `production`. Nova publicação a partir do Git, autorizada pelo PO ("Autorizo publicar"): `main` em `e0528fd` (sem mudança de código), `dpl_HMEAGBYAMekBssHtyQj8tJjfiMKR` READY. Testes de ligação em produção às 18:49 e às 18:55, o segundo já com a chave antiga `Venda-flou-ai` desativada: `concluida`, 30+9 tokens, $0,0003 cada, `reservada>iniciada>concluida`, 0 execuções abertas; 0 erros e avisos nos logs |
+
+Renovação da chave de testes (27/12/2026): a `vendaflow-preview-1b6` expira a 27/12/2026. O PO guardou uma chave nova na entrada de `preview` (atualizada às 19:00 de Luanda, `sensitive`, só `preview`; Production inalterada). O Preview só a recebe na próxima publicação a partir do Git; teste real ainda por fazer.
+
+Reversão da chave de produção: a publicação anterior (`dpl_33LT4aGC4PpD9A8Wa2Jt4gmxSjMF`) usa a chave antiga; antes de a promover, é preciso reativar a `Venda-flou-ai` na consola.
 
 Nota: as datas das secções 7 a 11 foram corrigidas de 21/12 para 20/12/2026. A consola da Anthropic mostra que "1 dia" de validade termina a 21/12, por isso hoje é 20/12.
 
