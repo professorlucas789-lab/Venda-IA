@@ -665,3 +665,209 @@ As salvaguardas fixam o objetivo, não a solução. Nenhum destes pontos fica de
 | MVP-1C2 e MVP-1C3 | **NÃO AUTORIZADAS** |
 | Migrações 1 e 2 | **NÃO AUTORIZADAS** |
 | Cópia de segurança da produção | NÃO VERIFICADA |
+
+## 14. Proposta de harmonização H1, H2 e H3
+
+> Estado: **PROPOSTA — AGUARDA APROVAÇÃO FORMAL DO PROPRIETÁRIO** (MVP-1C-D10, 27/12/2026). As recomendações são técnicas e não valem como aprovação.
+> As secções 1 a 13 ficam intactas. Até haver deliberação, H1, H2 e H3 continuam pendentes e nenhuma migração está autorizada. Esta secção não contém SQL.
+
+### 14.1 H1: repor o conteúdo aprovado devolve a aprovação?
+
+**Conflito:** a invariante I7 (12.4) devolve a aprovação quando o conteúdo volta a ser igual. A D-1C-7 (13.1, n.º 6) exige reavaliação depois de uma alteração material.
+
+| Opção | Consequência |
+|---|---|
+| a) Comparar só o conteúdo (I7) | Mais simples. Mudar e repor devolve a aprovação sem nenhum ato |
+| **b) Cada alteração material gasta a aprovação** (recomendada) | Mudar e repor exige um ato novo. O histórico mostra sempre quem aprovou o quê, e quando |
+| c) Qualquer gravação gasta a aprovação | Mais rígida: até corrigir o número de WhatsApp obrigaria a aprovar de novo |
+
+**Proposta (b):**
+1. Uma alteração material retira a aprovação da oferta.
+2. Repor o texto anterior **não** a restaura. É preciso um novo ato de aprovação.
+3. Os atos anteriores ficam no histórico, sem alterações.
+4. Guardar sem mudar nada, ou mudar só campos não materiais, mantém a aprovação.
+5. Na nova revisão, as afirmações que não mudaram aparecem já confirmadas, com a fonte e a data de origem. Só as alteradas voltam a pendente (11.4, regra 4).
+
+| | Campos |
+|---|---|
+| **Materiais na oferta** | Produto associado, nome, ângulo, headline, promessa, bónus, garantia, preço, quantidade, pagamento na entrega, objeções, mensagem de WhatsApp |
+| **Materiais no produto** | Nome, tipo, público, promessa, provas, restrições e **preço de venda** (é a referência de um desconto) |
+| **Não materiais** | Número de WhatsApp, nicho, ligação da fonte, estado, avaliação e datas |
+| **Não materiais, mas verificados** | Custos, comissão e taxa de entrega: a margem é recalculada ao aprovar e ao gerar |
+
+O produto associado e o preço de venda não estavam na lista da 12.4: são acrescentos desta proposta. Uma alteração material no produto retira a aprovação a **todas** as suas ofertas.
+
+**Consequência técnica:** comparar o conteúdo atual com o aprovado **não deteta** "mudou e voltou", porque o navegador grava diretamente em `ofertas` e `produtos`. A opção b exige um **contador de versão comercial** nas duas tabelas, aumentado pela própria base e protegido contra escrita do navegador. A aprovação guarda os dois contadores e o instantâneo.
+
+**Ponto a confirmar (H1.1):** um texto já gerado volta a servir depois de se aprovar de novo o mesmo conteúdo? Recomendação: **sim**, se o instantâneo do texto for igual ao da aprovação em vigor. Evita pagar outra geração (~$0,08) por um texto igual.
+
+| # | Critério | Evidência |
+|---|---|---|
+| H1-1 | Mudar um campo material e repô-lo deixa a oferta sem aprovação | SQL |
+| H1-2 | Guardar sem alterações, ou mudar só o número de WhatsApp, mantém a aprovação | SQL |
+| H1-3 | O navegador não consegue escrever nem repor o contador | SQL |
+| H1-4 | Uma alteração por formulário, importação ou chamada direta tem o mesmo efeito | `vitest` + SQL |
+
+### 14.2 H2: termos de risco da Meta
+
+**Conflito:** a 11.3 e a 12.3 tratam o termo de risco como bloqueio; os seis casos aprovados na 13.2 não o incluem. Além disso, a deteção atual (`politicas-meta.ts`) procura expressões e não percebe o contexto.
+
+**Teste feito nesta etapa** (14 frases escolhidas para encontrar falhas; não medem a taxa de erro real):
+
+| Grupo | Exemplos | Detetadas |
+|---|---|---|
+| Uso legítimo | "Não indicado para pessoas com diabetes", "O tempo de cura da cola é de 24 horas", "Lave antes e depois de usar" | **5 de 5 (aviso indevido)** |
+| Alegação arriscada, com palavras da lista | "Cura a diabetes em 30 dias", "Perca 10 kg em 2 semanas" | 5 de 5 |
+| Alegação arriscada, com outras palavras | "Substitui a insulina", "Controla o açúcar no sangue", "Acaba com as dores nas articulações" | **0 de 4** |
+
+Bloquear por palavra travaria avisos de segurança corretos e deixaria passar alegações perigosas.
+
+| Opção | Consequência |
+|---|---|
+| a) Só aviso, como no formulário atual | Não trava alegações proibidas |
+| b) Bloquear qualquer termo da lista | Trava o uso legítimo, incluindo avisos de saúde |
+| **c) Classificar pelo contexto, com o utilizador a declarar o sentido** (recomendada) | Mais um passo nos termos ambíguos. Continua sem IA e sem custo |
+
+**Proposta (c):**
+
+| Nível | Quando | Exemplo | Saída |
+|---|---|---|---|
+| **1. Aviso** | O termo não faz uma alegação sobre saúde, corpo, dinheiro ou resultado | "O tempo de cura da cola" | Não trava |
+| **2. Confirmação** | Termo ambíguo, ou qualquer efeito no corpo atribuído a um suplemento | "Não indicado para pessoas com diabetes" | O utilizador escolhe o sentido: aviso de segurança, uso normal ou alegação de efeito |
+| **3. Bloqueio** | Alegação proibida pela sua natureza | "Cura a diabetes", "Perca 10 kg em 2 semanas", "Resultados garantidos", "Ganhe dinheiro rápido" | Corrigir ou retirar; uma fonte não resolve |
+| **3. Bloqueio** | Alegação de efeito sem o suporte obrigatório | "Sem efeitos secundários" | Fonte e data, corrigir ou retirar |
+
+Regras:
+1. Um termo ambíguo começa em **confirmação**, nunca em aviso. Só desce depois de o utilizador declarar o sentido, que fica registado.
+2. Se o utilizador escolher "alegação de efeito", passa a bloqueio até haver suporte. Tratar, curar ou prevenir doenças é sempre proibido.
+3. As combinações inequívocas (quilos com prazo, resultado garantido, dinheiro fácil) bloqueiam logo.
+4. A revisão mostra todos os campos, porque há alegações que as regras não apanham.
+5. A interface diz: "Estas regras reduzem o risco. **Não garantem a aprovação da Meta.**"
+
+**Efeito na deliberação:** acrescenta um **sétimo caso de bloqueio** à 13.2, "alegação proibida pela sua natureza". Só com aprovação expressa.
+
+**Conflito com o Revisor (MVP-1B):** a sua primeira camada reprova qualquer termo da lista. Uma oferta aprovada com "Não indicado para pessoas com diabetes" podia gerar textos sempre reprovados, a ~$0,08 cada. O Revisor precisa da mesma classificação (D-1C-12), antes ou ao mesmo tempo que a migração 2.
+
+**Por confirmar:** as categorias vêm do código atual. Não foram comparadas nesta etapa com as políticas em vigor da Meta (NÃO VERIFICADO); é preciso fazê-lo, com data, antes de implementar.
+
+| # | Critério | Evidência |
+|---|---|---|
+| H2-1 | As 14 frases do teste ficam numa tabela de casos com o nível esperado; 0 usos legítimos bloqueados sem saída | `vitest` |
+| H2-2 | Um termo ambíguo sem sentido declarado impede a aprovação | `vitest` + SQL |
+| H2-3 | Uma alegação proibida não é aceite, mesmo com fonte | `vitest` |
+| H2-4 | O sentido declarado fica no ato, com utilizador e data | SQL |
+| H2-5 | A classificação faz 0 chamadas à IA | `vitest` |
+| H2-6 | A mesma frase tem o mesmo nível na oferta e na primeira camada do Revisor | `vitest` |
+
+### 14.3 H3: apagar ou arquivar ofertas e produtos
+
+**Situação atual (CONFIRMADO nas migrações e no código):**
+
+| Ao apagar | A base apaga também | Fica |
+|---|---|---|
+| Produto | Ofertas, textos e decisões | Execuções e custos |
+| Oferta | Textos e decisões | Execuções e custos |
+| Conta de utilizador | Produtos, ofertas, textos, decisões, preferências e marcas | Efeito nas execuções com eventos: NÃO VERIFICADO |
+
+- O navegador apaga diretamente (`apagarProduto`, `apagarOferta`), com permissão de DELETE.
+- As decisões estão protegidas contra alteração, mas **não contra a cascata**.
+- `execucoes.entregavel_id` não tem chave estrangeira: as execuções guardam o id de um texto que já não existe.
+
+| Opção | Consequência |
+|---|---|
+| a) Manter a cascata | Contraria a salvaguarda 2 |
+| b) Atos sem ligação à oferta, que sobrevivem à eliminação | Guarda a prova, mas sem a oferta e os textos a que se refere |
+| **c) Arquivar, e a base recusar apagar o que tem atos comerciais** (recomendada) | Mais alterações: as duas tabelas, a interface e a importação |
+
+**Proposta (c):**
+1. **Arquivar** é comercial e reversível: tira o registo do uso, sem apagar nada.
+2. **Apagar** só é possível sem atos comerciais, por exemplo num registo criado por engano. Com atos, a base recusa, e a interface oferece "Arquivar".
+3. **Eliminar definitivamente** é outra operação, excecional, com pedido expresso e autorização própria. Fica fora da migração 1.
+
+| Registo arquivado | Comportamento proposto |
+|---|---|
+| Listas e painel | Escondido; visível no filtro "Arquivados" |
+| Editar, gerar, aprovar, copiar, abrir WhatsApp | Não permitido |
+| Histórico, textos e decisões | Só leitura |
+| Geração em curso | Arquivar é recusado até terminar ou ser interrompida |
+| Produto arquivado | As ofertas ficam indisponíveis, sem se alterar cada uma |
+| Restaurar | Volta como rascunho e exige nova aprovação: preços e condições podem ter mudado |
+| Importar um ficheiro antigo | Não restaura nem altera um registo arquivado; a interface informa |
+
+**Risco escondido na importação:** se a aplicação deixar de ler os arquivados, a importação trata-os como novos e grava por cima deles. Tem de continuar a lê-los para os poder ignorar.
+
+**RLS:** as políticas de `produtos` e `ofertas` não precisam de mudar. Esconder os arquivados é uma regra da aplicação, não de segurança. A tabela de atos acrescenta uma política de leitura do dono; as verificações que contam 20 políticas passam a esperar outro número.
+
+**Dados pessoais:** provas e fontes podem conter nomes ou contactos de clientes. Um histórico imutável dificulta apagá-los. Recomendação: registar uma referência à prova, e não os dados da pessoa. As obrigações legais aplicáveis em Angola estão NÃO VERIFICADAS e devem ser confirmadas com um jurista antes de fixar a retenção.
+
+**Pontos a confirmar:**
+- **H3.1:** uma revisão sem aprovação também impede apagar? Recomendação: **sim**, porque é mais simples e guarda as fontes declaradas.
+- **H3.2:** e os textos e decisões que existem sem atos (dados anteriores à migração)? Recomendação: impedir apagar se houver uma decisão registada, mas só na migração 2, porque muda o comportamento atual.
+
+| # | Critério | Evidência |
+|---|---|---|
+| H3-1 | Apagar uma oferta com atos, ou o seu produto, é recusado pela base e nada se perde | SQL |
+| H3-2 | Apagar uma oferta sem atos funciona como hoje | SQL + browser |
+| H3-3 | Um registo arquivado não aceita edição, geração nem aprovação, mesmo por chamada direta | SQL |
+| H3-4 | Importar um ficheiro com um registo arquivado não o altera | `vitest` |
+| H3-5 | Restaurar deixa a oferta sem aprovação | SQL |
+| H3-6 | Apagar uma conta de testes tem um resultado definido e testado | SQL, só em testes |
+
+### 14.4 Impactos
+
+| Área | Impacto |
+|---|---|
+| D-1C-7 | H1 (b) concretiza a regra da reavaliação. A segunda frase da I7 deixaria de valer |
+| D-1C-8 | H2 (c) acrescenta o sétimo caso de bloqueio e o sentido declarado |
+| D-1C-9 | O ato guarda também os contadores de versão e o sentido declarado |
+| Salvaguarda 1 | Reforçada: o texto depende da aprovação em vigor, e não de uma coincidência de conteúdo |
+| Salvaguarda 2 | H3 (c) dá-lhe proteção na base. A retenção continua por decidir |
+| Salvaguarda 3 | As regras de H2 aplicam-se também aos textos por modelos |
+| Salvaguarda 4 | Mais casos para testar: contadores, arquivo, importação e eliminação de conta |
+| MVP-1B | `criar_versao_entregavel` recusa ofertas sem aprovação em vigor ou arquivadas. A primeira camada do Revisor muda (H2) |
+| `decidir_entregavel` | Ao aprovar, verifica a aprovação em vigor, o instantâneo e se a oferta ou o produto estão arquivados. Rejeitar continua possível. As permissões não mudam |
+| VendaFlow Brain | Arquivados não alimentam novas gerações, mas continuam disponíveis como histórico e aprendizagem. Fases, departamentos e agentes iguais |
+| Histórico de aprovação | Nenhum ato é apagado ou reescrito; uma aprovação gasta continua visível, com a data |
+
+### 14.5 Efeito nas migrações
+
+| Elemento | Migração |
+|---|---|
+| Tabela de atos, funções e RLS (12.5) | 1 |
+| Contador de versão comercial em `ofertas` e `produtos` (H1) | 1 |
+| Marca de arquivado em `ofertas` e `produtos` (H3) | 1 |
+| Ligação dos atos à oferta, que impede apagar (H3) | 1; só tem efeito quando houver atos |
+| Verificações ao gerar e ao aprovar, incluindo arquivados | 2 |
+| Impedir editar arquivados e apagar o que tem decisões antigas | 2 |
+
+**A migração 1 deixa de ser só uma tabela nova:** passa a acrescentar colunas e uma regra automática a `ofertas` e `produtos`. Continua sem mudar o que o utilizador vê, mas o risco sobe, porque são as tabelas centrais da aplicação.
+
+Dependências:
+1. Antes de gravar o primeiro ato, a interface tem de ter "Arquivar" e uma mensagem clara; senão, "Apagar" passa a dar um erro técnico.
+2. A ligação que impede apagar pode também impedir a eliminação de uma conta. É uma HIPÓTESE a testar.
+3. Repor uma versão anterior do código faria reaparecer os arquivados como ativos. A reversão tem de prever este caso.
+4. A exportação em JSON (v2) não tem a marca de arquivado. Falta decidir se os exclui ou se o formato muda.
+
+### 14.6 Riscos residuais
+
+| # | Risco | Tratamento |
+|---|---|---|
+| 1 | Aprovar de novo sem ler, por cansaço | Mostrar só o que mudou em destaque. Não elimina o risco |
+| 2 | Mudar o produto retira a aprovação a todas as ofertas | Avisar antes de guardar, com o número de ofertas afetadas |
+| 3 | O utilizador declara um sentido errado para contornar um bloqueio | Fica registado com nome e data; o sistema não o impede |
+| 4 | Alegações com palavras fora da lista (0 de 4 no teste) | Revisão de todos os campos; alargar a lista não resolve a causa |
+| 5 | As políticas da Meta mudam | Guardar a versão das regras em cada ato e revê-las com data |
+| 6 | O histórico cresce sem limite | Impacto baixo com um só utilizador; decidir com a retenção |
+
+### 14.7 Decisões pedidas ao proprietário (POR APROVAR)
+
+| # | Recomendação |
+|---|---|
+| H1 | b: cada alteração material gasta a aprovação; repor não a restaura |
+| H1.1 | Um texto igual volta a servir depois da nova aprovação |
+| H2 | c: classificação pelo contexto, com o sétimo caso de bloqueio |
+| H3 | c: arquivar; a base recusa apagar o que tem atos comerciais |
+| H3.1 | Uma revisão sem aprovação também impede apagar |
+| H3.2 | Decisões antigas também impedem apagar, a partir da migração 2 |
+
+Continuam pendentes H4, H5, D-1C-10 a D-1C-14, a retenção do histórico e a revisão incompleta. A MVP-1C1 continua não aprovada; a MVP-1C2, a MVP-1C3 e as duas migrações continuam não autorizadas.
