@@ -140,3 +140,180 @@ Módulos novos em `src/lib/ia/oferta/`: `esquema.ts`, `validacao.ts`, `regras.ts
 Acrescentado além do critério 1C1.3, por causa do risco da secção 2: as regras também assinalam **compromissos** que não estão nos dados do produto (garantia, troca, devolução, grátis ou bónus, desconto, entrega rápida, pagamento na entrega, escassez).
 
 Limites: (1) as regras assinalam, não bloqueiam; (2) um número que exista nos dados com outro sentido passa (8 horas no produto, "8 anos" na proposta); (3) a lista de compromissos não é exaustiva; (4) o pagamento na entrega é sempre assinalado se não estiver nos dados do produto, mesmo que o utilizador o ative na oferta.
+
+## 11. Validação e rastreabilidade das afirmações comerciais
+
+> Estado: **PROPOSTA POR APROVAR** (MVP-1C-D01, 27/12/2026). Nada nesta secção está em vigor até o PO a aprovar. As secções 1 a 10 e as decisões D-1C-1 a D-1C-6 ficam como estavam; os conflitos estão em 11.2 e as decisões em falta em 11.11.
+> Estado da 1C1: correção R01 implementada e testada (`7ad35ce`), auditada na R04, **ainda NÃO APROVADA**. As menções "1C1 concluída" (cabeçalho) e "PASS" (secção 10) são anteriores à auditoria AUD-01 e não valem como aprovação.
+
+**Princípio:** nem as regras nem a IA sabem se uma afirmação é verdadeira. O sistema mostra o que falta confirmar, guarda quem confirmou e com que fonte, e trava o que não pode seguir. Confirmar é um ato do utilizador.
+
+### 11.1 O que a auditoria R04 mostrou
+
+As frases foram escolhidas para encontrar falhas: os números não medem a taxa de erro em uso real.
+
+| # | Resultado | Classificação |
+|---|---|---|
+| 1 | 16 de 16 frases residuais sem aviso ("A melhor lâmpada de Angola", "Segundo a OMS", "Restituímos o valor", "Vagas limitadas"…) | LIMITAÇÃO CONHECIDA (secção 7: uma afirmação sem números só é apanhada pelo utilizador) |
+| 2 | "O número um", "Metade de Luanda" e "Dura o dobro" passam, e o critério 1C1.3 diz "qualquer número" | PENDENTE DE DECISÃO (D-1C-14): defeito, se o critério for lido à letra |
+| 3 | 7 de 18 factos confirmados geram aviso indevido; "Garantia: 30 dias" não confirma "Garantia de 30 dias" | DEFEITO CONFIRMADO (não bloqueia; cansa o utilizador) |
+| 4 | 7 de 18 frases normais geram um aviso desnecessário ("Três razões para trocar de luz") | LIMITAÇÃO CONHECIDA |
+| 5 | 12 de 15 casos difíceis em silêncio: "A concorrência dá garantia" ou "Vou testar em laboratório" contam como prova | DEFEITO CONFIRMADO |
+| 6 | Palavras-chave: basta um sinónimo para escapar. Acrescentar frases não resolve a causa | LIMITAÇÃO CONHECIDA |
+| 7 | O campo `provas` é texto livre: não tem fonte, data nem estado de verificação | LIMITAÇÃO CONHECIDA |
+| 8 | Uma afirmação falsa guardada na oferta passa a facto para o Copywriter e para o Revisor (MVP-1B) | RISCO POTENCIAL (já indicado na secção 2) |
+| 9 | O Revisor não recebe a headline nem as objeções da oferta, e as suas regras grátis não incluem estas | RISCO POTENCIAL |
+| 10 | `contexto_geracao` não guarda a promessa, o preço nem a quantidade, como prevê o contrato MVP-1A (2.2) | DEFEITO CONFIRMADO |
+| 11 | A ficha da oferta mostra textos prontos a copiar (`gerarTextos`, sem IA) logo depois de guardar, sem Revisor | RISCO POTENCIAL (encontrado nesta etapa; anterior à MVP-1C) |
+| 12 | A secção 7 promete "afirmações a confirmar em destaque", mas nenhum critério da 1C3 o exige | DEFEITO CONFIRMADO do plano |
+| 13 | Confirmação humana obrigatória, com fonte e registo | MELHORIA PROPOSTA |
+
+### 11.2 Conflitos com o que está aprovado
+
+Não resolvidos aqui. Até haver decisão, vale o texto aprovado.
+
+| Aprovado | Pedido na D01 | Decisão |
+|---|---|---|
+| Secção 1: "**Guardar é a aprovação**" | Guardar não significa aprovar | D-1C-7 |
+| D-1C-5 (a) e secção 10: as regras assinalam, não bloqueiam | Impedir a aprovação com bloqueios por resolver | D-1C-8 |
+| 1C3.5: o formulário manual "funciona como hoje" | A mesma confirmação para qualquer oferta | D-1C-10 |
+| MVP-1A, princípio 6: um botão para gerar e três decisões | Um passo de confirmação antes de gerar | D-1C-9 |
+
+### 11.3 Categorias e tratamento
+
+Definições:
+- **Aviso:** informa e não trava.
+- **Confirmação:** o utilizador declara que é verdade ou que cumpre; sem ela, a oferta não passa ao estado D.
+- **Bloqueio:** não se resolve só com um clique; é preciso indicar a fonte, corrigir ou retirar.
+
+| Categoria | Exige evidência | Exige confirmação humana | Aviso | Bloqueio até corrigir ou comprovar |
+|---|---|---|---|---|
+| Características do produto | Se tiver número, medida ou norma | Se não estiver nos dados do produto | Número ou unidade sem origem | Contradiz os dados ou as restrições |
+| Benefícios comerciais | Não, se for subjetivo ("mais conforto") | Se for absoluto ("nunca avaria") | Termos absolutos | Termo de risco da Meta |
+| Garantias, trocas e devoluções | Condições: prazo e o que cobre | **Sempre** | Sem apoio nos dados | Sem prazo ou condições; contradiz uma restrição |
+| Descontos e ofertas grátis | Preço de referência ou custo do bónus | **Sempre** | Sem apoio nos dados | Desconto sem preço anterior real |
+| Testemunhos | **Sempre:** quem, quando e autorização | **Sempre** | Citação ou nome de cliente | Sem fonte, ou escrito pela IA |
+| Resultados e estatísticas | **Sempre:** fonte e data | **Sempre** | Número ou proporção sem origem | Sem fonte |
+| Certificações e autoridades | **Sempre:** documento ou referência | **Sempre** | Qualquer referência a entidade, estudo ou profissão | Sem fonte |
+| Origem e qualidade | Se indicar país, marca ou fabricante | Se indicar origem | Origem sem apoio | Contradiz os dados |
+| Stock e escassez | Quantidade ou data-limite real | **Sempre** | Expressão de urgência | Sem quantidade nem data |
+| Prazos de entrega | Prazo e zona | **Sempre** | Sem apoio nos dados | Contradiz os dados |
+| Condições de pagamento | O campo da oferta (`pagamentoNaEntrega`) | Pelo campo da oferta | Texto sem correspondência no campo | Texto contradiz o campo |
+| Alegações de superioridade | Se for verificável ("n.º 1 em vendas") | **Sempre** que for verificável | Opinião ("a melhor") | Verificável e sem fonte |
+
+Uma expressão não tem tratamento igual em todos os casos: "a melhor para a sua família" é opinião; "a mais vendida de Luanda" é um facto verificável.
+
+**A categoria pode falhar.** Por isso, a revisão mostra **todos** os campos da oferta que vão para o cliente, e não só os assinalados (1C3.7).
+
+### 11.4 Contrato de evidência (conceito, sem SQL nem TypeScript)
+
+| Campo | Conteúdo | Quando |
+|---|---|---|
+| Afirmação original | Trecho e campo da oferta onde está | MVP |
+| Categoria | Uma das 12 da 11.3 | MVP |
+| Origem da informação | Dados do produto · escrita pelo utilizador · sem origem | MVP |
+| Fonte ou documento | Texto curto ou ligação; obrigatório só nos bloqueios | MVP |
+| Estado de verificação | `sem_apoio` · `apoiada_nos_dados` · `com_fonte_indicada` | MVP |
+| Estado de confirmação humana | `pendente` · `confirmada` · `corrigida` · `retirada` | MVP |
+| Data da confirmação | Relógio do servidor, nunca o do navegador | MVP, com D-1C-9 (b) ou (c) |
+| Versão da oferta | Cópia dos campos usados (a tabela `ofertas` não tem versões) | MVP, com D-1C-9 (b) ou (c) |
+| Agente que produziu a afirmação | IA ou utilizador | Posterior: depois de guardar, a oferta não distingue os dois |
+| Ficheiro de prova (imagem, PDF) | Anexo | Posterior: precisa de armazenamento |
+| Prova reutilizável por produto | A mesma prova em várias ofertas | Posterior: precisa de tabela |
+
+Regras:
+1. `com_fonte_indicada` quer dizer que o utilizador indicou uma fonte. **Não quer dizer que o sistema a verificou.** Nenhum estado se chama "verificado".
+2. O campo `restricoes` e as frases negativas nunca apoiam uma afirmação.
+3. As `sugestoes` da IA nunca apoiam uma afirmação, nem depois de "Usar": ficam `pendente` até serem confirmadas.
+4. Se mudar o texto da afirmação, a fonte ou os dados do produto que a apoiam, a confirmação volta a `pendente`.
+
+### 11.5 Estados de decisão
+
+| Estado | Significado | Quem o dá | Não significa |
+|---|---|---|---|
+| A. Proposta gerada | A IA propôs; nada foi gravado | IA | Que é verdadeira |
+| B. Rascunho guardado | A oferta existe na base | Utilizador, ao guardar | Aprovação |
+| C. Afirmações revistas | Todas confirmadas, corrigidas ou retiradas; 0 bloqueios | Utilizador | Aprovação da oferta |
+| D. Oferta aprovada | O proprietário aceita a oferta, com C cumprido | Utilizador, num ato próprio | Autorização para publicar |
+| E. Material pronto | Texto aprovado pelo Revisor **e** pelo utilizador, feito a partir de uma oferta em D e ainda atual | Revisor + utilizador | Que está publicado |
+| F. Publicação autorizada | Ordem explícita para publicar | Utilizador | — |
+
+- A ordem é obrigatória: nenhum estado se salta nem se ganha por omissão.
+- Uma oferta sem registo de confirmação está em **B**. Isto inclui todas as que já existem.
+- Alterar a oferta ou os dados do produto que a apoiam faz D voltar a B.
+- **F fica fora da MVP-1C.** Hoje a publicação é feita à mão, fora da aplicação, que não a pode impedir. O PRD-V2 (7.3) continua a exigir ativação explícita.
+- Estes estados não substituem os três tipos de validação do PRD-V2 (6.3). Nenhum deles é "validação comercial", que só vem de resultados reais.
+
+### 11.6 Critérios da interface (acrescentam-se à 1C3)
+
+| # | Critério | Evidência | Sem migração? |
+|---|---|---|---|
+| 1C3.6 | Cada afirmação pendente aparece com o trecho, o campo, a categoria e o motivo; o contador de pendentes é igual ao número de itens | `vitest` + browser | Sim |
+| 1C3.7 | A revisão mostra todos os campos que vão para o cliente (headline, promessa, bónus, garantia e objeções), mesmo com 0 avisos | Browser | Sim |
+| 1C3.8 | Cada item mostra a origem: o texto do produto que o apoia, ou "Sem evidência nos dados" | `vitest` + browser | Sim |
+| 1C3.9 | Os compromissos (garantia, desconto, escassez, entrega, pagamento) aparecem num grupo próprio, separado das opiniões | Browser | Sim |
+| 1C3.10 | Cada item tem Confirmar, Corrigir e Retirar; num bloqueio, Confirmar só fica ativo com a fonte preenchida | `vitest` + browser | Sim |
+| 1C3.11 | Com 0 avisos, lê-se "Sem avisos automáticos. Isto não confirma que o texto é verdadeiro." As palavras "verificado", "comprovado" e "seguro" não aparecem como estado | `grep` + browser | Sim |
+| 1C3.12 | Não existe "Confirmar tudo": cada compromisso é confirmado um a um | Browser | Sim |
+| 1C3.13 | "Guardar" diz "Guardar rascunho"; aprovar é outro botão, desativado enquanto houver pendentes, com o motivo escrito | Browser | Sim (depende de D-1C-7) |
+| 1C3.14 | A 375 px, a revisão funciona sem scroll horizontal e só com o teclado | Browser | Sim |
+
+### 11.7 Critérios de validação
+
+| # | Critério | Evidência | Sem migração? |
+|---|---|---|---|
+| 1CV.1 | Uma restrição ou frase negativa nunca dá `apoiada_nos_dados` | `vitest` (já coberto na R01 para os casos testados) | Sim |
+| 1CV.2 | Uma sugestão da IA aceite com "Usar" fica `pendente` | `vitest` | Sim |
+| 1CV.3 | Guardar a oferta não muda nenhuma afirmação para `confirmada` nem dá o estado D | `vitest` | Sim |
+| 1CV.4 | Com 1 pendente ou 1 bloqueio, o **servidor** recusa a passagem a D, mesmo que o pedido não venha da interface | `vitest` | Sim, com D-1C-9 (b) |
+| 1CV.5 | O servidor recalcula os avisos; não confia na lista enviada pelo navegador | `vitest` | Sim |
+| 1CV.6 | Mudar uma palavra da afirmação confirmada volta a pô-la `pendente` | `vitest` | Sim |
+| 1CV.7 | Cada versão de textos guarda a oferta usada, as confirmações, as fontes e a data, e não pode ser alterada depois | `vitest` + SQL | Sim, com D-1C-9 (b) |
+| 1CV.8 | A revisão e a confirmação fazem **0 chamadas à IA** e criam 0 execuções | `vitest` | Sim |
+| 1CV.9 | Os limites continuam $0,50 / $5 / $30; uma recusa por pendentes acontece antes da reserva e custa $0 | `vitest` | Sim |
+| 1CV.10 | Preço, quantidade (kits), margem e CPA máximo são iguais antes e depois de usar uma proposta e de confirmar afirmações | `vitest` | Sim |
+| 1CV.11 | Confirmar ou aprovar não publica nem envia nada para fora da aplicação | `vitest` + `grep` | Sim |
+| 1CV.12 | Guardar o estado de uma oferta que ainda não gerou textos | SQL | **Não:** PENDENTE DE DECISÃO (D-1C-9 c) |
+
+### 11.8 Dados económicos
+
+Sem alterações a D-1C-4. A IA não propõe nem altera preço, kits, quantidade, margem ou CPA máximo. `calcularEconomiaOferta` continua a ser a única fonte de cálculo, e o servidor continua a recusar a geração com margem ≤ 0. Um desconto confirmado como texto não muda o preço: se houver desconto, é o utilizador que altera o preço no formulário.
+
+### 11.9 Percurso até à aprovação
+
+| Passo | Hoje | Proposto |
+|---|---|---|
+| Produto | `provas` em texto livre | Igual no MVP; prova estruturada mais tarde |
+| Oferta | Guardada sem estado | B ao guardar; C e D num ato próprio |
+| Copywriter | Recebe a oferta inteira como factos | Só corre com a oferta em D |
+| Revisor | Compara com a promessa, o bónus e a garantia guardados | Recebe também o estado e a fonte de cada afirmação (D-1C-12) |
+| Aprovação | Exige parecer aprovado | Exige também que a oferta não tenha mudado (D-1C-13) |
+
+**Risco de alteração posterior:** `ofertas` pode ser alterada a qualquer momento e os textos aprovados não mudam. Exemplo: o texto diz "garantia de 30 dias", o utilizador retira a garantia e o texto continua aprovado e pronto a copiar. Proposta: guardar a oferta usada em cada versão e, ao abrir, comparar com a atual; se for diferente, mostrar "A oferta mudou desde este texto" e tirar o estado E. A decisão antiga fica no histórico e não se apaga.
+
+**Saída sem IA:** os textos imediatos da ficha da oferta (11.1, n.º 11) ficam disponíveis logo em B. Validar só a geração com IA não chega (D-1C-11).
+
+### 11.10 Dependências técnicas
+
+| Dependência | Situação (CONFIRMADO no código) | Efeito |
+|---|---|---|
+| `contexto_geracao` (jsonb) | Existe; só o servidor o escreve | Pode guardar a oferta usada e as confirmações **sem migração** |
+| `criar_versao_entregavel` | Uma chave repetida devolve a versão existente e não compara o contexto | Uma confirmação nova precisa de uma chave de clique nova |
+| `geracao.ts`, `pedido-http.ts`, `decisao.ts` (MVP-1B) | O pedido não leva confirmações; "Corrigir" gera logo outra versão | 1CV.4 e 1CV.7 exigem alterar a MVP-1B, em etapa autorizada à parte |
+| `ofertas` | Sem estado, sem versões, escrita direta do navegador sob RLS | Guardar o estado na própria oferta exige migração |
+| Regras da 1C1 | Dependem de listas de expressões | Ajudam a encontrar; não decidem sozinhas |
+
+### 11.11 Decisões em falta (PENDENTE DE DECISÃO)
+
+| # | Decisão | Opções | Recomendação | Porquê |
+|---|---|---|---|---|
+| D-1C-7 | O que significa guardar | a) guardar é aprovar, como na secção 1 · b) guardar é rascunho; aprovar é um ato próprio | **b** | Substitui a frase "Guardar é a aprovação" |
+| D-1C-8 | Força das regras | a) só avisam · b) confirmação obrigatória e bloqueio nos casos da 11.3 | **b** | Completa a D-1C-5: continua sem IA e sem custo |
+| D-1C-9 | Onde fica a confirmação | a) só no ecrã, sem registo · b) em `contexto_geracao`, ao gerar os textos · c) na base, junto da oferta | **b** | Tem registo e histórico sem migração. Limites: altera código da MVP-1B, acrescenta um passo antes de gerar, e uma oferta revista que não gere textos perde a confirmação ao fechar a página |
+| D-1C-10 | Ofertas escritas à mão | a) sem confirmação · b) a mesma confirmação, antes de aprovar | **b** | O risco é igual. Guardar continua como hoje, por isso a 1C3.5 só muda no passo de aprovar |
+| D-1C-11 | Textos imediatos sem IA | a) como hoje · b) só com a oferta em D · c) como hoje, com aviso "rascunho por confirmar" | **c** | Não retira uma função em uso; b é mais seguro, mas com D-1C-9 (b) não há registo de D antes de gerar |
+| D-1C-12 | Revisor da MVP-1B | a) igual · b) recebe o estado das afirmações e aplica também as regras da 1C1 | **b**, em etapa própria | Fecha o risco n.º 8 sem mais chamadas à IA; altera o contrato MVP-1A |
+| D-1C-13 | Oferta alterada depois do texto aprovado | a) nada · b) aviso ao abrir e perda do estado E | **b** | Calcula-se ao ler, sem migração |
+| D-1C-14 | Leitura do critério 1C1.3 | a) "número" são algarismos e números por extenso; "metade", "dobro" e "número um" ficam para a confirmação humana · b) incluir também esses | **a** | A confirmação de todos os campos (1C3.7) cobre estes casos. Com b, a 1C1 precisa de mais uma correção |
+
+**Ordem de dependência:** D-1C-7 e D-1C-8 primeiro; D-1C-9 decide a arquitetura; as restantes dependem dela. A 1C2 e a 1C3 não começam por efeito desta secção.
