@@ -285,7 +285,7 @@ Revisão da definição de pronto: 0 `TODO`/`FIXME`/`console.log` nos ficheiros 
 |---|---|---|
 | 1B0.1 Chave só para testes, num workspace com limite próprio (≤ $5/mês) | **PASS** | Chave `vendaflow-preview-1b6` criada na consola da Anthropic: escopo só no workspace `vendaflow-testes`, sem acesso à Admin API, expira a 27/12/2026, ligada à conta do PO. Workspace `vendaflow-testes`: limite de gasto mensal **US$ 5**, gasto US$ 0,00, renova a 01/01/2027. Evidência: capturas do formulário e dos limites, sem a chave. A chave não passou pelo chat |
 | 1B0.2 `ANTHROPIC_API_KEY` de Preview = chave de testes (Sensitive); Production inalterada | **PASS** | Metadados da Vercel lidos sem desencriptar: entrada nova `sensitive`, alvo só `preview`, sem ramo específico; a entrada de `production` (12/12/2026) está igual, sem `updatedBy`. Ainda sem publicação nova: o Preview só recebe a chave na próxima publicação a partir do Git |
-| 1B0.3 (D-1B-3) Workspace "vendaflow" com $30/mês e chave própria para Production | **PASS** (27/12/2026) | Workspace `vendaflow` com limite de gasto mensal **US$ 30** (captura do PO). Chave `vendaflow-production`: escopo só nesse workspace, sem Admin API, sem expiração; não passou pelo chat. Vercel (metadados, sem desencriptar): entrada de `production` atualizada às 18:45 de Luanda, `sensitive`, alvo só `production`. Nova publicação a partir do Git, autorizada pelo PO ("Autorizo publicar"): `main` em `e0528fd` (sem mudança de código), `dpl_HMEAGBYAMekBssHtyQj8tJjfiMKR` READY. Testes de ligação em produção às 18:49 e às 18:55, o segundo já com a chave antiga `Venda-flou-ai` desativada: `concluida`, 30+9 tokens, $0,0003 cada, `reservada>iniciada>concluida`, 0 execuções abertas; 0 erros e avisos nos logs |
+| 1B0.3 (D-1B-3) Workspace "vendaflow" com $30/mês e chave própria para Production | **PASS** (27/12/2026) | Workspace `vendaflow` com limite de gasto mensal **US$ 30** (captura do PO). Chave `vendaflow-production`: escopo só nesse workspace, sem Admin API, sem expiração; não passou pelo chat. Vercel (metadados, sem desencriptar): entrada de `production` atualizada às 18:45 de Luanda, `sensitive`, alvo só `production`. Nova publicação a partir do Git, autorizada pelo PO ("Autorizo publicar"): `main` em `e0528fd` (sem mudança de código), `dpl_HMEAGBYAMekBssHtyQj8tJjfiMKR` READY. Testes de ligação em produção às 18:49 e às 18:55, o segundo já com a chave antiga `Venda-flou-ai` desativada: `concluida`, 30+9 tokens, $0,0003 cada, `reservada>iniciada>concluida`, 0 execuções abertas; logs de produção sem erros, só com o `warn` esperado do gasto global |
 
 Renovação da chave de testes (27/12/2026): a `vendaflow-preview-1b6` expira a 27/12/2026. O PO guardou uma chave nova na entrada de `preview` (atualizada às 19:00 de Luanda, `sensitive`, só `preview`; Production inalterada). O Preview só a recebe na próxima publicação a partir do Git; teste real ainda por fazer.
 
@@ -328,7 +328,7 @@ Observações (não bloqueiam): (1) o produto está como "Infoproduto", mas as p
 Correção depois de ler a base e o código (27/12/2026, só leitura): (a) a oferta "Teste AP4" tem `pagamento_na_entrega = true`. A reprovação da 1B7.5 foi um **falso positivo**: os 9 motivos do Revisor são sobre o pagamento na entrega, mas `instrucoesRevisor` (`src/lib/ia/copy/instrucoes.ts`) não lhe envia esse campo, que o Copywriter recebe. Pode repetir-se em qualquer oferta com pagamento na entrega; correção no backlog, antes da 1B8. (b) O produto está agora como `fisico` na base. (c) No texto gravado da versão 1 há "você" e a grafia do Acordo de 1990 ("direto"), mas não se encontrou "tu"; a mistura "você"/"tu" foi vista na 1B6.2.
 
 
-## 15. Etapa 1B7.7 — grafia de Angola e pagamento na entrega no Revisor (27/12/2026, em curso)
+## 15. Etapa 1B7.7 — grafia de Angola e pagamento na entrega no Revisor (27/12/2026, concluída no Preview)
 
 Critérios aprovados pelo PO a 27/12/2026 ("Aprovo os critérios"). Grafia anterior ao Acordo de 1990 e tratamento por "você".
 
@@ -339,7 +339,13 @@ Critérios aprovados pelo PO a 27/12/2026 ("Aprovo os critérios"). Grafia anter
 | 1B7.7-3 | Com o pagamento na entrega inativo, prometê-lo continua a ser motivo de reprovação | **PASS** (teste das instruções) |
 | 1B7.7-4 | Reserva por geração ≤ $0,50 | **PASS** (`reserva.test.ts`) |
 | 1B7.7-5 | 536 testes anteriores + novos; `check` e `build` sem erros | **PASS** (541 testes) |
-| 1B7.7-6 | 2 gerações reais no Preview, total ≤ $0,25: 0 reprovações por pagamento na entrega ativo, 0 "tu", 0 palavras com a grafia de 1990 | Por fazer (autorização à parte) |
-| 1B7.7-7 | Painel = SQL, 0 execuções abertas, 0 erros nos logs | Por fazer |
+| 1B7.7-6 | 2 gerações reais no Preview, total ≤ $0,25: 0 reprovações por pagamento na entrega ativo, 0 "tu", 0 palavras com a grafia de 1990 | **PASS**. Autorizado pelo PO ("Autorizo push e teste"). Preview do `85ec1c5` (`dpl_BcmREdPzPcerWbfRxjUj7edghKqB`), produto "Luz solar com sensor", 2 ofertas com pagamento na entrega ativo. "Teste 1B7.7": Revisor aprovou, 0 motivos, $0,079780. "Teste 1B7.7-B", com os dados escritos na grafia de 1990 ("ativa", "direta", "ativação"): os textos saíram com "activa", "directa", "activação"; Revisor aprovou, 0 motivos, $0,076984. Total $0,156764. 0 "tu" nas duas |
+| 1B7.7-7 | Painel = SQL, 0 execuções abertas, 0 erros nos logs | **PASS**. SQL: 4 execuções `concluida`, 0 outras, 0 abertas, `reservada>iniciada>concluida`; hoje $0,156764 = painel $0,16; mês $3,323832 = painel $3,32 (inclui os $3,00 fictícios da C.5). Logs do Preview: 0 erros, só o `warn` esperado do gasto global |
 
 Incluído também: o Copywriter só promete pagamento na entrega se a oferta o tiver. As citações de clientes e os nomes vindos dos dados não são alterados.
+
+Limites da prova: 2 gerações não medem a taxa de erro; o caso do pagamento na entrega inativo só está provado nas instruções, não numa resposta real da IA. A chave de testes nova ficou provada por estas gerações.
+
+Nota sobre os logs: o filtro `warning` do MCP da Vercel não devolve os registos `warn`. Para confirmar "só o `warn` esperado", ler os logs sem filtro de nível.
+
+Falta: publicar em produção (autorização à parte).
