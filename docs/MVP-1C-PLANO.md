@@ -1316,3 +1316,303 @@ Completa a estratégia de duas migrações (13.4 e 15.8). É um contrato de impl
 | Migrações 1 e 2 | **NÃO AUTORIZADAS** |
 
 O PRD-V2 não muda: fases, 9 departamentos, 21 agentes, VendaFlow Brain, estratégia comercial, fluxos de inteligência, ofertas, anúncios e monitorização. As decisões reforçam a integridade do sistema.
+
+---
+
+## 18. Auditoria T2 — Condições de entrega e integridade comercial
+
+**Estado: PROPOSTA — AGUARDA APROVAÇÃO FORMAL DO PROPRIETÁRIO.** Auditoria documental (MVP-1C-D18). Nada foi implementado: sem código, SQL, migrações ou chamadas pagas. T2 continua por decidir.
+
+**Pergunta:** como representar e validar as condições de entrega, se hoje não existe um campo próprio?
+
+### 18.1 Evidências: dados existentes
+
+| Dado | Situação | Onde |
+|---|---|---|
+| Pagamento na entrega | **CONFIRMADO NO CÓDIGO**: booleano obrigatório, por omissão **verdadeiro** | `types/index.ts:101`; `validacao-oferta.ts:101`; migração `20261213090000`, linha 19 |
+| Custo de entrega | **CONFIRMADO NO CÓDIGO**, mas é o **custo do vendedor**, usado na margem. Não diz quanto paga o cliente | `types/index.ts:43`; `analise.ts:43`; `oferta.ts:25`; migração `20261212120000`, linha 17 |
+| Taxa de entrega efetiva | **CONFIRMADO NO CÓDIGO**: percentagem de pedidos pagos. Não é uma condição de entrega | `types/index.ts`; `analise.ts:3` |
+| Texto livre | **CONFIRMADO NO CÓDIGO**: promessa, bónus, garantia, objeções e mensagem de WhatsApp (oferta); provas e restrições (produto). Podem falar de entrega, sem marcação | `types/index.ts` |
+| Tipo de produto | **CONFIRMADO NO CÓDIGO**: físico, suplemento e infoproduto. **Não existe "serviço"** | `types/index.ts:1` |
+| Mercado, idioma e moeda | **CONFIRMADO NO CÓDIGO** só nos textos (`entregaveis`). Produtos e ofertas não os têm | migração `20261220120000`, linhas 37 a 39; `ia/copy/contexto.ts` |
+| Prazo, zona de cobertura, preço da entrega para o cliente, modalidade, pagamento antecipado, restrições logísticas | **NÃO IMPLEMENTADO** como dado | — |
+
+Dois pontos sobre o pagamento na entrega:
+- **Omitido, conta como "sim".** Um ficheiro importado sem o campo fica com pagamento na entrega. Ensaiado localmente com `validarDadosOferta`.
+- **A validação da oferta não conhece o tipo do produto.** O formulário põe "não" nos infoprodutos (`formulario-oferta.tsx:124`), mas uma importação pode gravar um infoproduto com pagamento na entrega.
+
+### 18.2 Evidências: afirmações comerciais
+
+**Textos fixos** (iguais para todas as ofertas, sem origem nos dados):
+
+| Texto | Onde | Quando aparece |
+|---|---|---|
+| "Entrega rápida." | `copy.ts:40` | Em **todas** as ofertas de produto físico ou suplemento |
+| "Entrega rápida e pagamento só na entrega." | `copy.ts:40` | Com pagamento na entrega. A segunda metade tem origem no campo; "rápida" não |
+| "Acesso imediato depois do pagamento." | `copy.ts:39` | Em todos os infoprodutos |
+| "Pague só na entrega" | `ia/copy/simulado.ts:47` | Sempre, no modo simulado, mesmo que a oferta não o tenha |
+
+O sistema escreve, por isso, um compromisso que o vendedor nunca declarou.
+
+**Textos dinâmicos** (escritos pela IA):
+
+| Agente | O que recebe sobre entrega | Regra | Pode inventar? |
+|---|---|---|---|
+| Copywriter (Oferta e Conversa) | `pagamentoNaEntrega` e o texto livre, incluindo as objeções | Só o pagamento na entrega tem regra própria (`ia/copy/instrucoes.ts:60`). "Não inventes números, estudos, testemunhos nem resultados" cobre um prazo com número, mas não "entrega rápida" nem "todo o país" | **Sim** |
+| Revisor, camada 1 | Nada | Termos da Meta, palavras proibidas e preços | Não deteta |
+| Revisor, camada 2 | `pagamentoNaEntrega`, promessa, bónus e garantia. **Não recebe as objeções** | Reprova o que não esteja apoiado nas condições dos dados | Pode reprovar um prazo verdadeiro que só esteja numa objeção |
+| Proposta da 1C1 | Nada: o pagamento na entrega não é enviado | Proíbe prometer prazo ou pagamento na entrega sem dados | Pouco; as regras assinalam uma parte |
+
+**Ensaio local das regras grátis** (14 frases, produto sem qualquer dado de entrega):
+
+| Frase | Revisor, camada 1 | Regras da 1C1 |
+|---|---|---|
+| "Entrega rápida em Luanda" | Passa | Assinala |
+| "Entrega grátis" | Passa | Assinala |
+| "Entrega gratuita em todo o país" | Passa | Assinala |
+| "Entrega imediata" | Passa | Assinala |
+| "Receba em 24 horas" | Passa | Assinala |
+| "Entregamos em 48 horas garantidas" | Passa | Assinala |
+| "Chega em dois dias" | Passa | Assinala |
+| "Pague só quando receber" | Passa | Assinala |
+| "Entrega por 2.000 Kz" | **Reprova**, por o valor não ser o preço da oferta | Assinala |
+| "Entregamos em todas as províncias" | Passa | **Passa** |
+| "Envio para todo o país" | Passa | **Passa** |
+| "Disponível só em Luanda" | Passa | **Passa** |
+| "Transporte por nossa conta" | Passa | **Passa** |
+| "Sem custos de envio" | Passa | **Passa** |
+
+- A camada 1 deixa passar **13 em 14**. A que reprova é pelo motivo errado: um custo de entrega verdadeiro também seria reprovado.
+- As regras da 1C1 assinalam **9 em 14**. Falham na cobertura e no custo dito por outras palavras.
+- A amostra foi escrita para este ensaio: mostra lacunas, não mede uma taxa de erro. A camada 2 não foi ensaiada, porque é paga.
+
+**Confirmação humana e aprovação:** hoje, a única declaração do vendedor é a caixa do pagamento na entrega, que vem marcada. Prazo, custo e cobertura não têm confirmação. Um texto com uma destas frases pode ser aprovado se a camada 2 não a apontar.
+
+### 18.3 Problema
+
+1. O que o anúncio promete sobre entrega não tem um dado que o sustente ou desminta.
+2. O texto livre conta como alteração material (H1), mas uma condição que não esteja escrita não é detetada quando muda.
+3. O próprio sistema acrescenta "Entrega rápida".
+4. O custo de entrega existente pode ser confundido com o preço cobrado ao cliente.
+
+### 18.4 Casos a suportar
+
+| Caso | Entrega física? | O que a proposta exige |
+|---|---|---|
+| Produto físico, entrega local | Sim | Prazo, custo e zona, todos opcionais |
+| Produto físico, várias zonas | Sim | Condições **diferentes por zona**: a capital e as províncias podem ter prazo e custo próprios |
+| Levantamento num local | Não há transporte | Modalidade própria; custo não aplicável |
+| Produto digital | Não | Acesso digital. "Imediato" só se for declarado |
+| Serviço | Não | Prestação no local, à distância ou nas instalações. **O tipo "serviço" não existe em `produtos`**: criá-lo é outra decisão |
+| Pagamento antecipado | Indiferente | Separado da modalidade de entrega |
+| Pagamento na entrega | Sim | Só diz **quando** se paga. Não significa rápida, grátis nem disponível em todo o lado |
+| Operação internacional | Depende | Moeda e zonas vêm do contexto. O MVP só aceita Angola; outros mercados ficam para a P6 |
+
+### 18.5 Alternativas
+
+| Critério | A. Só texto livre | B. Um campo estruturado único | C. Contrato com campos opcionais e texto complementar |
+|---|---|---|---|
+| O que é | Fica como está | Um valor de uma lista, por exemplo "local" ou "nacional" | Modalidade, prazo, custo e zonas, mais um texto curto |
+| Integridade | Fraca: nada para comparar | Média: não cobre prazo nem custo por zona | Forte: cada afirmação tem um dado de referência |
+| Compatibilidade com a MVP-1B | Total | Boa | Boa: mais dados nas instruções; sem mudar as versões nem as decisões |
+| Validação comercial | Só por expressões | Parcial | Comparação com o dado, mais expressões |
+| Copywriter | Continua a poder inventar | Sabe a modalidade; inventa o resto | Recebe o que pode afirmar e o que falta |
+| Revisor | Sem referência | Referência parcial | Deteta contradição e falta de apoio |
+| Internacionalização | Nenhuma | Fraca | Boa: moeda e zonas não ficam escritas no código |
+| Custo de implementação | Nenhum | Baixo | **Médio**: formulário, validação, importação, instruções e regras |
+| Migração 1 | Nenhum impacto | Uma coluna | Uma ou duas colunas opcionais |
+| Risco de regressão | Nenhum novo; o problema fica | Baixo | Médio, controlado pelas regras da 18.10 |
+
+### 18.6 Recomendação (NÃO APROVADA)
+
+**Alternativa C, reduzida ao mínimo útil**, com cinco princípios:
+
+1. **Tudo é opcional.** Uma oferta sem condições continua válida e pode ser guardada.
+2. **O que falta fica "não informado".** Nunca é preenchido pelo sistema.
+3. **Fica na oferta, não no produto.** O mesmo produto pode ter ofertas com condições diferentes, e é a oferta que se aprova. O formulário pode sugerir as da última oferta, como já faz com o WhatsApp, mas o vendedor tem de as rever.
+4. **`pagamentoNaEntrega` continua a ser a única fonte sobre esse pagamento.** O contrato não o repete.
+5. **A confirmação não é um campo editável.** Um estado "confirmado" gravado pelo navegador não prova nada. A confirmação é o ato de revisão da oferta (D-1C-8), ligado à versão material.
+
+**Forma de guardar sugerida:** uma coluna opcional em `ofertas`, com o contrato em JSON e número de versão, como já acontece com `objecoes`; e uma coluna separada para as notas internas. Colunas soltas não representam bem várias zonas. Uma tabela própria teria melhor integridade referencial, mas exige RLS nova, gravação em duas tabelas e um contador de versão que as abranja.
+
+**Contra a recomendação:** o contrato em JSON tem uma validação mais fraca na base do que colunas próprias, e mais campos no formulário podem levar o vendedor a não preencher. Por isso o formulário deve começar fechado, com uma só pergunta.
+
+### 18.7 Campos candidatos
+
+Nomes provisórios. Nenhum foi criado.
+
+| Campo | Nível | Valores | Recomendação |
+|---|---|---|---|
+| Tipo de disponibilização | Oferta | Entrega física, levantamento, acesso digital, prestação de serviço, não informado | Incluir |
+| Modalidade logística | Oferta | Meios próprios, transportadora, outro | **Adiar**: não sustenta nenhuma das frases auditadas |
+| Zona de cobertura | Linha | Texto curto, uma linha por zona, ou "todo o país" como escolha explícita | Incluir |
+| Prazo mínimo e máximo | Linha | Inteiros, mínimo ≤ máximo | Incluir |
+| Unidade do prazo | Linha | Horas, dias, dias úteis | Incluir. "Imediato" é um valor próprio, não zero horas |
+| Prazo garantido | Linha | Estimado ou garantido | Incluir: "até 48 horas" e "48 horas garantidas" são promessas diferentes |
+| Custo para o cliente | Linha | Ver tabela seguinte | Incluir |
+| Moeda | Linha | Herdada do contexto da oferta | **Não pedir no MVP**: gravar a do contexto e recusar outra |
+| Pagamento na entrega nesta zona | Linha | Sim, não, não informado; só se a oferta o tiver | A decidir (T2.5) |
+| Condições especiais | Oferta | Texto curto, **visível ao cliente** e material | Incluir |
+| Notas internas | Oferta, fora do contrato | Texto, nunca enviado à IA nem ao cliente | Incluir, em coluna separada |
+| Fonte da informação | Revisão | Vendedor, transportadora, fornecedor; data | Registar **no ato de revisão**, não na oferta |
+| Estado de confirmação | Calculado | Por confirmar, confirmado nesta versão | **Não guardar**: deriva do ato em vigor |
+
+**Quatro estados que não se podem confundir:**
+
+| Estado | Significado | Exemplo | O texto pode dizer |
+|---|---|---|---|
+| **NÃO INFORMADO** | O vendedor não declarou. É a ausência do dado | Oferta antiga | Nada sobre o assunto |
+| **GRATUITO** | Declarou que o cliente não paga entrega | Entrega oferecida | "Entrega grátis", na zona declarada |
+| **ZERO** | É um número. No custo **do vendedor**, zero é válido e não quer dizer grátis para o cliente. No custo **para o cliente**, zero não é aceite: o formulário pergunta se é gratuito | `custoEntrega = 0` | Nada, por si só |
+| **NÃO APLICÁVEL** | A pergunta não faz sentido | Curso digital, levantamento | Nada sobre entrega ou transporte |
+
+Há mais dois estados declarados: **valor** (maior que zero) e **a combinar**. "A combinar" é uma resposta do vendedor e permite escrever "confirmamos na conversa"; "não informado" não permite.
+
+### 18.8 Materialidade
+
+Compatível com H1, H1.1 e D-1C-7. As "condições de entrega" já estão no âmbito material aprovado (15.1); aqui só se propõe o detalhe.
+
+| Alteração | Material? | Porquê |
+|---|---|---|
+| Prazo mínimo, máximo ou unidade | **Sim**, mesmo que melhore | A base não julga se é melhor: deteta que mudou |
+| "24 horas" para "1 dia" | **Sim** | Os textos podem citar a forma antiga |
+| Custo para o cliente, incluindo gratuito ↔ valor | **Sim** | Muda quanto o cliente paga |
+| Cobertura: acrescentar, retirar ou alterar zona | **Sim** | Muda quem pode comprar |
+| Tipo de disponibilização | **Sim** | Muda o que se vende |
+| Estimado ↔ garantido | **Sim** | Cria ou retira um compromisso |
+| Pagamento na entrega | **Sim** | Já é material |
+| Condições especiais | **Sim** | São visíveis ao cliente |
+| "Não informado" → qualquer valor, e o contrário | **Sim** | Muda o que o texto pode afirmar |
+| Notas internas | Não | Não chegam ao cliente |
+| Fonte, sem mudar o valor | Não, mas a afirmação deve ser revista | Muda a prova, não a promessa |
+| Custo do vendedor | Não, mas a margem é recalculada | Regra da 14.1 |
+| Ordem das linhas ou espaços | Não | O contrato é normalizado antes de gravar |
+
+- **A → B → A:** repor o prazo anterior não restaura a aprovação (H1).
+- **Texto idêntico:** pode voltar a servir com as cinco condições da H1.1; a quarta ("compatível com os dados atuais") passa a poder ser verificada também na entrega.
+- **Limite:** se o vendedor mudar a prática e não atualizar a oferta, nenhum sistema o deteta.
+
+### 18.9 Comportamento seguro
+
+| Situação | Guardar | Rever | Aprovar | Gerar texto |
+|---|---|---|---|---|
+| Nada informado e a oferta não fala de entrega | Sim | Sim | **Sim, com aviso** nos produtos físicos | Sim, sem afirmações de entrega |
+| Nada informado, mas a oferta afirma algo sobre entrega | Sim | Sim | Só depois de preencher ou retirar | Só depois de aprovada |
+| Informado e coerente | Sim | Sim | Sim, com confirmação humana | Sim, só o que foi declarado |
+| Texto contradiz os dados | Sim | Sim | **Não**: contradição já é bloqueio (D-1C-8) | Não |
+| Digital, serviço ou levantamento | Sim | Sim | Sim, **sem aviso** sobre transporte | Sim |
+| Infoproduto com pagamento na entrega | Sim, com aviso | Sim | Não, até corrigir | Não |
+
+"Gerar" pressupõe uma oferta aprovada, como na D-1C-7. A revisão mostra as condições como afirmações de nível B: o vendedor confirma cada uma.
+
+**Afirmações proibidas sem o dado respetivo:**
+
+| Afirmação | Dado exigido |
+|---|---|
+| "Entrega rápida" | Prazo declarado. É vaga: mesmo com prazo, preferir o prazo concreto |
+| "Entrega imediata", "acesso imediato" | Prazo "imediato" |
+| "Em 24 horas" | Prazo máximo igual ou inferior |
+| "Prazo garantido" | Prazo marcado como garantido |
+| "Entrega grátis", "sem custos de envio" | Custo gratuito, na zona referida |
+| "Todo o país" | Cobertura nacional escolhida de forma explícita |
+| "Pague quando receber" | `pagamentoNaEntrega` verdadeiro |
+
+**Avisos propostos:** "Não indicou o prazo de entrega. Os textos não vão falar de prazos." O aviso diz a consequência e não obriga a preencher.
+
+### 18.10 Impacto nos agentes e na MVP-1B
+
+| Componente | Alteração futura | Atenção |
+|---|---|---|
+| Copywriter | Recebe as condições e a lista do que não foi informado, com a regra de não o mencionar | Mais texto por chamada: medir o custo antes de publicar |
+| Revisor, camada 1 | Nova verificação de entrega, a partir dos dados | A camada 1 vem da MVP-1A (2.1 e 7): exige alteração autorizada ao contrato |
+| Revisor, preços | O custo de entrega declarado passa a ser aceite, **só quando a frase fala de entrega** | Sem esse limite, 2.000 Kz podia passar como preço do produto |
+| Revisor, camada 2 | Recebe as condições | A validade do parecer é a T5: não se decide aqui |
+| Regras da 1C1 | Acrescentar cobertura e custo dito por outras palavras | Continuam a ser listas: não provam que uma frase é verdadeira |
+| Modelos (`copy.ts`) | Retirar "rápida" e "imediato" quando não há dado | A MVP-1A (cláusula 8 e T10) mantém estes textos **sem alterações**, e a D-1C-11 está pendente. Exige as duas autorizações |
+| Modo simulado | "Pague só na entrega" segue o campo da oferta | Só afeta testes e demonstração |
+| Versões e decisões | Nenhuma mudança nas regras de estado | As condições usadas ficam no instantâneo do ato |
+
+### 18.11 Impacto na migração 1
+
+| Área | Precisa de mudar? | Estratégia aditiva |
+|---|---|---|
+| `ofertas` | Sim | Colunas opcionais, vazias, sem valor por omissão. As ofertas atuais ficam "não informado" |
+| `produtos` | **Não** | `custo_entrega` mantém o significado. O tipo "serviço" é outra decisão |
+| Contador de versão material | Sim | Tem de incluir a coluna **desde a criação**, e ignorar as notas internas |
+| Atos e instantâneos | Sim | O instantâneo guarda as condições e a versão do contrato. Criar o formato sem elas obrigaria a mudá-lo depois |
+| RLS | Sem políticas novas | As de `ofertas` são por linha e aplicam-se às colunas novas |
+| Validação na base | Sim, mínima | Tipo e tamanho na base; regras completas na aplicação. A verificação aceita vazio |
+| Leitura na aplicação | Sim | `linhaParaOferta` rejeita hoje a oferta inteira quando um campo é inválido. Um contrato inválido tem de aparecer como "não informado" com aviso, sem **esconder a oferta** |
+| Exportação | Sim | Incluir o contrato e subir a versão do formato |
+| Importação | Sim | Ver abaixo |
+
+**Riscos da importação:**
+- **Ficheiro antigo na aplicação nova:** a falta do campo não pode ser gravada como vazio, porque apagava condições existentes. Tem de se distinguir "o ficheiro não traz" de "o ficheiro diz que está vazio".
+- **Ficheiro novo numa aplicação antiga:** `lerProdutos` não verifica a versão e a validação ignora campos desconhecidos. As condições perdem-se **sem aviso**.
+- **Importar nunca confirma.** As condições importadas ficam por confirmar.
+
+**Enquadramento sugerido na sequência da secção 17**, sem criar etapas novas:
+1. **Etapa A (migração 1):** colunas vazias, contador e instantâneo já preparados.
+2. **Etapa B (aplicação):** formulário, validação, importação, exportação, instruções e regras.
+3. **Etapa C (abertura):** os atos começam a guardar as condições.
+4. **Etapa D (migração 2):** sem trabalho próprio de T2.
+
+Se T2 não for decidida antes da Etapa A, a migração 1 pode avançar sem ela, mas será precisa outra migração aditiva para a coluna, o contador e o formato do instantâneo.
+
+### 18.12 Critérios de aceite para uma futura implementação
+
+| # | Critério | Prova |
+|---|---|---|
+| T2-1 | As ofertas atuais continuam a abrir, com tudo "não informado" | `vitest` + SQL |
+| T2-2 | Os quatro estados gravam-se, exportam-se e importam-se sem se confundirem | `vitest` |
+| T2-3 | Importar um ficheiro antigo não apaga condições existentes | `vitest` + SQL |
+| T2-4 | Um contrato inválido não esconde a oferta | `vitest` |
+| T2-5 | Cada alteração material da 18.8 aumenta o contador; as notas internas não | SQL na base de testes |
+| T2-6 | Sem dados, as 14 frases da 18.2 são assinaladas | `vitest` |
+| T2-7 | Com os dados respetivos, as frases verdadeiras não são assinaladas | `vitest` |
+| T2-8 | Um valor igual ao custo de entrega só passa em frases sobre entrega | `vitest` |
+| T2-9 | Produtos digitais não recebem avisos de transporte | `vitest` + browser |
+| T2-10 | Nenhum texto gerado pelo sistema afirma entrega sem dado | `vitest` |
+
+### 18.13 Riscos residuais
+
+1. O vendedor pode declarar um prazo que não cumpre. O sistema regista quem confirmou, não verifica a entrega.
+2. As regras por expressões falham em formas novas. A revisão humana continua necessária.
+3. As zonas em texto livre permitem "Luanda" e "Luanda cidade" como zonas diferentes.
+4. Se o cliente pagar a entrega, a margem atual fica calculada por baixo, porque desconta o custo todo. Não é corrigido aqui.
+5. Até haver decisão, "Entrega rápida" continua a aparecer nos textos por modelos **em produção**.
+6. As políticas da Meta e as regras angolanas de informação ao consumidor sobre entrega não foram verificadas: **NÃO VERIFICADO**.
+7. A base de testes não está acessível nesta sessão: o comportamento em base real não foi ensaiado.
+
+### 18.14 Decisões pendentes do proprietário
+
+| # | Decisão | Recomendação |
+|---|---|---|
+| T2.1 | Alternativa A, B ou C | C, reduzida ao mínimo |
+| T2.2 | Guardar na oferta ou no produto | Na oferta |
+| T2.3 | Contrato em JSON, colunas ou tabela própria | JSON com versão |
+| T2.4 | Condições por zona já na primeira versão | Sim |
+| T2.5 | Pagamento na entrega limitado por zona | Só se acontecer na prática: depende da operação do proprietário |
+| T2.6 | Pagamento na entrega omitido conta como "sim" | Deixar de assumir "sim" na importação |
+| T2.7 | Aprovar um produto físico sem condições informadas | Permitir, com aviso |
+| T2.8 | Retirar "Entrega rápida" e "Acesso imediato" dos modelos | Sim, junto com a D-1C-11 e com alteração autorizada à MVP-1A |
+| T2.9 | Incluir as colunas na migração 1 | Sim, se T2 for aprovada antes |
+
+Fora de T2, a encaminhar: tipo "serviço" em `produtos` e entrega paga pelo cliente na margem.
+
+### 18.15 Estado depois da auditoria
+
+| Item | Estado |
+|---|---|
+| T1 e T1.1 | **APROVADAS**, por implementar |
+| T1.2 | PENDENTE |
+| T2 | **PROPOSTA EM AUDITORIA**: aguarda aprovação formal |
+| T3 a T5 | PENDENTES |
+| D-1C-7 a D-1C-9 | **APROVADAS**, por implementar |
+| H1, H1.1, H2, H3, H3.1 e H3.2 | **APROVADAS**, por implementar |
+| D-1C-10 a D-1C-14 | PENDENTES |
+| MVP-1C1 | **AINDA NÃO APROVADA** |
+| MVP-1C2 e MVP-1C3 | **NÃO AUTORIZADAS** |
+| Migrações 1 e 2 | **NÃO AUTORIZADAS** |
+
+O roteiro, os departamentos, os agentes e o VendaFlow Brain não mudam.
