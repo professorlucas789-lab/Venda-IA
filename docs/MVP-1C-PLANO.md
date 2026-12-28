@@ -2160,3 +2160,283 @@ A sequência A a D da secção 17 mantém-se: gravação de atos fechada no iní
 | Cobertura real do COD | **NÃO CONFIRMADA** |
 
 O PRD-V2 não muda: fases oficiais, nove departamentos, 21 agentes, VendaFlow Brain, fluxo estratégico, pesquisa de produtos, estratégia comercial, criação de ofertas, geração de anúncios e monitorização. As decisões reforçam a integridade comercial.
+
+---
+
+## 21. Auditoria da confirmação comercial — origem e validade
+
+> **DATA:** 28/12/2026.
+> **ESTADO: PROPOSTA — AGUARDA APROVAÇÃO FORMAL DO PROPRIETÁRIO.**
+> **Pergunta:** a confirmação deve ser guardada como campo da oferta ou derivada dos atos comerciais aprovados?
+> **Resposta proposta:** derivada. A oferta guarda só o que o vendedor **declarou**; a confirmação é lida dos **atos** válidos para a versão atual (alternativa C).
+> **Âmbito:** só o ponto 3 da 20.13. Os outros quatro pontos, T1.2 e T3 a T5 não são resolvidos aqui.
+> **Nada foi implementado nem testado.** A análise vem da leitura do código e das migrações do repositório. O comportamento de bloqueios é o esperado do PostgreSQL e tem de ser provado na base de testes.
+
+### 21.1 Inventário: o que existe hoje
+
+**CONFIRMADO NO CÓDIGO.** `mig.` = `supabase/migrations/`.
+
+| Elemento | Onde | Quem o controla | Significado real |
+|---|---|---|---|
+| Confirmação de condições em `ofertas` | `mig. 20261213090000`, linhas 4–31 | — | **Não existe** nenhum campo |
+| `pagamento_na_entrega` | Mesma migração, linha 19: `not null default true` | Navegador | Declaração, ou simples omissão |
+| Escrita em `ofertas` e `produtos` | `mig. 20261213150000`, linhas 35–42; RLS em `mig. 20261213090000`, linhas 45–58 | Navegador: `use-produtos.ts:210`, `:232` e `:259` | O dono altera **qualquer coluna** das suas linhas |
+| `produtos.estado = 'aprovado'` | `mig. 20261212120000`, linhas 27–28; `ficha-produto.tsx:169` | Navegador | Etapa de trabalho do produto. **Não é aprovação comercial** |
+| `entregaveis.estado = 'aprovado'` | `mig. 20261220120000`, linhas 307–424 | Base, por `decidir_entregavel` | O utilizador aprovou **um texto**, não a oferta |
+| `parecer_revisor` e `validado_tecnica` | `mig. 20261219130000`, linhas 29–42 e 97–107 | Servidor | O Revisor aprovou o texto |
+| `validado_preferencia` | `mig. 20261213120000`; Integridade, 7.2 | Em textos, a base; em `preferencias` e `marcas`, o navegador | Preferência do utilizador |
+| `validado_comercial` | `mig. 20261219130000`, linhas 71–76 | Ninguém até ao MVP-2 | Resultado real no mercado. **Não é a aprovação comercial desta secção** |
+| Versão | `entregaveis.versao` | Base | Versão do **texto**. `ofertas` e `produtos` não têm versão |
+| `contexto_geracao` | `geracao.ts:357–365` | Servidor | Modelo, custos, marca e avisos. **Não guarda** as condições nem a versão da oferta |
+| `decisoes_entregaveis` | `mig. 20261220120000`, linhas 247–298 | Base | Histórico que não se altera, com data da base e chave do clique |
+
+**Funções privilegiadas (`SECURITY DEFINER`):** cinco financeiras (`mig. 20261218120000`), cinco de escrita de textos (`mig. 20261221120000`) e `decidir_entregavel`. Só esta última pode ser executada pela sessão do utilizador. **Nenhuma trata da oferta.**
+
+**SÓ PROPOSTO OU APROVADO NO CONTRATO, sem código:** `atos_oferta` (13.3), contador de revisão material (15.1), arquivamento (15.4), contrato de entrega (20.1 a 20.4) e abertura da gravação (17.2).
+
+### 21.2 O risco central
+
+**Um utilizador pode declarar uma condição como aprovada, se a confirmação for um campo da oferta? Sim.**
+
+1. A permissão de escrita em `ofertas` é dada à tabela inteira. Uma coluna nova, como `entrega_confirmada`, **nasce editável pelo navegador**.
+2. O RLS verifica **de quem é a linha**, não o que lá se escreve.
+3. A importação grava pelo mesmo caminho (`use-produtos.ts:257–282`): um ficheiro com `confirmada: true` criaria uma confirmação sem que ninguém a visse.
+4. O mesmo se aplica **ao contador de revisão material e à marca de arquivado**: se a base não os proteger, o navegador também os pode alterar.
+
+**O risco já existe hoje.** Quando `pagamento_na_entrega` é `true`, a aplicação diz ao Revisor: "O pagamento na entrega **está confirmado** nesta oferta" (`instrucoes.ts:127–128`). Mas a coluna vem a `true` por omissão. **Uma omissão é apresentada à IA como confirmação**, contra I-T2-01. Corrigir o texto depende da MVP-1A e da D-1C-12; aqui só fica registado.
+
+**Três conceitos que não se confundem:**
+
+| | A. Informação declarada | B. Confirmação humana | C. Aprovação comercial |
+|---|---|---|---|
+| O que é | O vendedor escreveu um dado | O vendedor confirmou essa declaração na revisão | O servidor validou a operação e registou a aprovação da versão atual |
+| Onde fica | Na oferta | Num ato de revisão | Num ato de aprovação |
+| Quem escreve | O navegador | Só o servidor, por função da base | Só o servidor, por função da base |
+| Prova | Que o dado foi introduzido | Quem confirmou, quando e o quê | Que a versão foi aprovada segundo as regras |
+| **Não prova** | Que é verdade | Que é verdade | Que a entrega se vai cumprir |
+
+**Nenhum é verificação independente.** Como o dono da oferta é também quem a confirma, o sistema garante **registo e responsabilidade**, não a verdade.
+
+### 21.3 Alternativas
+
+- **A:** um booleano de confirmação na oferta.
+- **B:** a confirmação existe só nos atos, sem regra que a compare com os dados atuais. O último ato decide.
+- **C:** a oferta guarda as declarações; a confirmação é calculada a partir dos atos **e** da versão material atual.
+
+| Critério | A. Booleano na oferta | B. Só atos | C. Declarações + atos |
+|---|---|---|---|
+| Segurança | **Fraca:** editável pelo navegador, salvo proteção extra | Boa | Boa |
+| Rastreabilidade | Nenhuma: não diz quem, quando nem o quê | Completa | Completa |
+| Compatibilidade com RLS | O RLS não protege colunas | Boa: o dono só lê | Boa: o dono só lê |
+| Integridade transacional | Dois valores a manter iguais | Um registo, mas sem ligação ao presente | Verificada sob bloqueio (21.6) |
+| Desatualização após edição | Fica `true` se ninguém o limpar | **Continua a parecer válida** | Deixa de valer assim que a versão avança |
+| H1 (A → B → A) | Falha: pode voltar a `true` | Falha sem comparar versões | Cumpre |
+| T1 | Fora do histórico protegido | Cumpre | Cumpre |
+| D-1C-9 (13.3) | **Contraria** | Cumpre em parte | Cumpre |
+| Impacto na MVP-1B | Baixo, com proteção falsa | Médio | Médio: verificar ao gerar e ao aprovar |
+| Impacto na migração 1 | Uma coluna mais a sua proteção | Tabela de atos | Tabela de atos, contador e regra de cálculo. **Já previstos** (15.8) |
+| Contra | Fácil e enganadora | Incompleta | Mais trabalho; a regra de cálculo tem de ser única |
+
+**Variante de A avaliada:** booleano protegido por trigger. Resolve a escrita pelo navegador, mas continua sem histórico e cria uma segunda fonte, que pode divergir dos atos.
+
+### 21.4 Recomendação (NÃO APROVADA)
+
+**Alternativa C**, com seis regras:
+
+1. **A oferta nunca guarda "confirmada" nem "aprovada".** O contrato de entrega recusa essas chaves, também na importação.
+2. **Uma só regra de cálculo, na base.** A interface mostra o resultado e o servidor volta a verificar. Não se repete a regra em TypeScript.
+3. **O cálculo respeita o RLS** de quem consulta: ninguém vê o estado de ofertas alheias.
+4. **Em caso de dúvida, não está aprovada.** Se os atos não puderem ser lidos, o estado é "não verificado".
+5. **As funções que gravam atos ficam só para o servidor** (12.6). O utilizador vem da sessão verificada (I3). `decidir_entregavel` continua a única exceção para a sessão.
+6. **Sem cópia do estado na oferta.** Se um dia for precisa por desempenho, exige decisão própria e nunca serve para autorizar.
+
+**Nome:** usar "aprovação comercial da oferta" e nunca `validado_comercial`, que já significa resultado real no mercado.
+
+### 21.5 Modelo de estados proposto
+
+**Por condição declarada.** Calculado, não gravado:
+
+| Estado | Quando |
+|---|---|
+| **Não informada** | Não há declaração. Nunca passa a confirmada por omissão |
+| **Não aplicável** | Declarada como tal; também precisa de revisão |
+| **Pendente de revisão** | Há declaração, mas nenhum ato a confirma na versão atual |
+| **Confirmada** | Um ato de revisão confirma **esse valor** na versão atual |
+| **Desatualizada** | Foi confirmada numa versão anterior. Vale como pendente |
+
+**Por oferta.** Calculado, não gravado:
+
+| Estado | Quando |
+|---|---|
+| **Sem revisão** | Não há atos |
+| **Em revisão** | Há revisão da versão atual, com pendentes ou bloqueios |
+| **Revista** | A revisão da versão atual está completa; falta aprovar |
+| **Aprovada** | A última aprovação é da versão atual e a oferta não está arquivada |
+| **Desatualizada** | Já teve revisão ou aprovação, mas a versão avançou |
+| **Não verificado** | A gravação de atos está fechada ou os atos não puderam ser lidos |
+
+O arquivamento é uma marca à parte e impede "aprovada" de ter efeito. Uma oferta pode ser aprovada com condições **não informadas**, nos termos da T2.7: a aprovação não as transforma em confirmadas.
+
+### 21.6 Versão material: o que cada ato liga
+
+| Elemento | Proposta |
+|---|---|
+| Ato | Identificador e número de ordem, criados pela base |
+| Oferta e produto | Os que estavam ligados no momento do ato |
+| Utilizador | Da sessão verificada pelo servidor; a base confirma que é o dono |
+| Versão material | **Duas:** a da oferta e a do produto. Mudar o produto afeta todas as suas ofertas (14.1) |
+| Condições comerciais | Instantâneo construído pela base, com a versão do contrato de entrega |
+| Data | Relógio da base |
+| Estado da revisão | O de cada afirmação, incluindo as condições de entrega (12.4) |
+| Aprovação | Indica a revisão que aceita, da mesma versão |
+
+**Aprovada** exige, ao mesmo tempo: última aprovação com as duas versões iguais às atuais, instantâneo igual aos dados atuais e oferta não arquivada. O instantâneo é uma segunda defesa; **não substitui a versão**.
+
+**O contador só é mexido pela base.** O valor enviado pelo navegador é ignorado, na criação, na edição e na importação. Só avança e nunca recua.
+
+| Situação | Resultado |
+|---|---|
+| Alteração material | A versão avança; confirmações e aprovação ficam desatualizadas |
+| Gravação sem alteração | A versão não avança; nada se perde. A comparação ignora diferenças só de formato |
+| A → B → A | A versão avança duas vezes. A aprovação **não** volta |
+| Reutilização de texto | Segue H1.1: nova aprovação da oferta e as cinco condições da 15.2. O registo depende de T4; a validade do parecer, de T5 |
+| Arquivar e restaurar | Os atos ficam. Se restaurar devolve o efeito da aprovação, sem alteração material, **fica por decidir**. Recomendo exigir nova aprovação |
+| Importação | É uma gravação normal: pode avançar a versão, nunca cria atos nem os traz do ficheiro |
+| Oferta recriada com o mesmo id | Não herda atos (17.5). Com atos, a ligação que impede apagar evita o caso |
+
+**Confirmações anteriores:** a 14.1 (n.º 5) sugere mostrar já confirmado o que não mudou. Para respeitar H1, deve ser apenas uma **sugestão pré-preenchida**: só conta depois de um novo ato.
+
+### 21.7 Concorrência
+
+**Cenário:** o vendedor vê a versão 5 e carrega em aprovar. Ao mesmo tempo, noutro dispositivo, a oferta passa à versão 6.
+
+| Ordem | Resultado exigido |
+|---|---|
+| A edição grava primeiro | A aprovação espera, relê a versão 6, vê que o pedido era para a 5 e **recusa**: "A oferta mudou. Reveja-a." |
+| A aprovação grava primeiro | Fica o ato da versão 5; a edição grava a seguir a versão 6. O estado passa a **desatualizada** |
+| O produto muda durante a aprovação | Igual, com a versão do produto |
+| Dois cliques em aprovar | A mesma chave devolve o mesmo ato |
+| A oferta é apagada ou arquivada durante a aprovação | Ou é recusada, ou fica um ato íntegro. Nunca um ato sem oferta |
+
+**Onde bloquear e verificar:**
+
+| Operação | Bloqueio | Verificação |
+|---|---|---|
+| Editar oferta ou produto | O da própria gravação | A base compara e avança a versão na mesma transação |
+| Rever ou aprovar a oferta | Produto e depois oferta | Dono, arquivo e versões vistas pelo utilizador, **depois** de obter o bloqueio |
+| Criar versão de texto (Etapa D) | Produto e depois oferta | A versão **lida para gerar** ainda é a atual e está aprovada |
+| Aprovar texto (Etapa D) | Produto, oferta e texto | O texto nasceu da versão aprovada e atual |
+
+**Três pontos encontrados no código:**
+1. **Leitura e gravação separadas.** A geração lê a oferta e o produto em duas consultas (`leitura.ts:69` e `:75`) e só depois cria a versão, noutra transação (`geracao.ts:329` e `:366`). A versão lida tem de seguir no pedido e ser verificada ao criar.
+2. **Ordem dos bloqueios.** `decidir_entregavel` bloqueia primeiro o texto (linhas 363–365). Na Etapa D, tem de identificar a oferta sem bloquear, seguir a ordem produto → oferta → texto e reler o texto depois.
+3. **Risco de bloqueio mútuo (HIPÓTESE, por testar).** Mudar o produto de uma oferta bloqueia a oferta e depois a chave do produto; aprovar faz o inverso. O tipo de bloqueio do produto tem de impedir edições sem chocar com essa verificação de chave. Se houver conflito, a operação falha, nada fica gravado e o utilizador repete.
+
+### 21.8 Invariantes propostos
+
+| # | Invariante |
+|---|---|
+| **CF-01** | Nenhum campo da oferta declara confirmação ou aprovação |
+| **CF-02** | O navegador não grava atos nem altera a versão material |
+| **CF-03** | Guardar, importar ou gerar textos não confirma nem aprova |
+| **CF-04** | O que não está informado nunca aparece como confirmado, incluindo o COD |
+| **CF-05** | Um ato só vale para a versão exata da oferta e do produto em que foi feito |
+| **CF-06** | A versão material nunca recua; repor o conteúdo não recupera atos antigos |
+| **CF-07** | A comparação de versões e a gravação do ato ocorrem na mesma transação, com os registos bloqueados |
+| **CF-08** | O pedido indica as versões que o utilizador viu; se não forem as atuais, é recusado |
+| **CF-09** | Repetir o mesmo clique devolve o mesmo ato, com o estado **atual** recalculado, que pode já ser "desatualizada" |
+| **CF-10** | Há uma só regra de cálculo do estado; em caso de dúvida, não está aprovada |
+| **CF-11** | Copywriter e Revisor recebem o mesmo instantâneo, com o que está confirmado separado do que não está |
+| **CF-12** | Confirmar ou aprovar não prova o cumprimento da entrega |
+
+Completam I-T2-01 a I-T2-10 e I1 a I10; não os substituem.
+
+### 21.9 O intervalo entre migrações
+
+A sequência A → B → C → D (17.4) não muda.
+
+| Etapa | Estado mostrado | Risco | Proteção |
+|---|---|---|---|
+| **A. Estruturas** | Nenhum: a aplicação publicada desconhece os campos | Colunas novas editáveis pelo navegador | Proteção do contador e do arquivo **na própria migração 1**; atos sem permissão de gravação |
+| **B. Compatibilidade** | Só "declarada", "não informada" ou "não verificado" | A interface mostrar "confirmada" cedo demais | Proibir "confirmada" e "aprovada" enquanto a gravação estiver fechada |
+| **C. Abertura** | Estados completos | Pensar que a aprovação já bloqueia | Aviso: "A aprovação fica registada, mas ainda não impede gerar textos" |
+| **D. Bloqueios** | Estados completos, com efeito | Gerações em curso durante a mudança | Ativar sem gerações em curso (12.5) |
+
+- As ofertas existentes ficam **sem revisão**. Não se criam atos retroativos (15.6).
+- Ter versão material não significa ter aprovação: o valor inicial do contador não tem significado comercial.
+- A gravação permanece fechada até autorização própria e AB-1 a AB-10 cumpridas.
+
+### 21.10 Impacto nas migrações
+
+| Migração | Impacto |
+|---|---|
+| **1** | Sem coluna de confirmação. O ato guarda **duas** versões materiais e as condições no instantâneo. **Acrescento:** proteger o contador e o arquivo contra a escrita do navegador, desde o primeiro dia. A regra de cálculo pode nascer aqui, sem uso |
+| **2** | Verificações com a versão lida ao gerar; nova ordem de bloqueios em `decidir_entregavel` |
+
+O acrescento é necessário: a permissão atual sobre `ofertas` e `produtos` abrange qualquer coluna nova.
+
+### 21.11 Dependências
+
+| Item | Impacto |
+|---|---|
+| D-1C-7 | Concretizada: guardar não aprova |
+| D-1C-8 | A confirmação por afirmação passa a abranger as condições de entrega |
+| D-1C-9 | A alternativa C é a que a cumpre; A contraria-a |
+| H1 e H1.1 | Exigem comparar versões, não só conteúdo |
+| T1 e T1.1 | Os atos ficam protegidos e a gravação fechada até à Etapa C |
+| T1.2 | **PENDENTE.** O ato identifica o utilizador; falta decidir o que acontece ao excluir a conta |
+| T2.1 a T2.9 | Resolve o ponto 3 da 20.13, se aprovada. T2.1 distingue "confirmada" e "pendente": aqui são calculadas |
+| `atos_oferta` | Passa a única origem da confirmação |
+| `contexto_geracao` | Tem de guardar as duas versões, o ato de aprovação e o instantâneo usado. Hoje não guarda |
+| `decidir_entregavel` | Muda só na Etapa D; as permissões ficam iguais |
+| MVP-1A | Condições para gerar e aprovar (3.2 e 3.3). Exige autorização própria |
+| MVP-1B | Instruções com confirmado e não confirmado separados; corrigir "está confirmado". Depende de D-1C-12. Custo por medir |
+| VendaFlow Brain | Uma preferência nunca serve de confirmação. Os atos são histórico consultável |
+
+### 21.12 Critérios para uma futura implementação (só na base de testes)
+
+| # | Critério |
+|---|---|
+| CF-T1 | Gravar pelo navegador uma confirmação, uma versão ou um arquivo falsos não produz efeito |
+| CF-T2 | Importar um ficheiro com "confirmada" ou "aprovada" não cria estado nem atos |
+| CF-T3 | A → B → A termina em "desatualizada" |
+| CF-T4 | Edição e aprovação em duas ligações, nas duas ordens, nunca deixam aprovada uma versão que não foi vista |
+| CF-T5 | O mesmo ao editar o produto e ao mudar o produto da oferta, sem dados parciais em caso de bloqueio mútuo |
+| CF-T6 | Repetir o clique depois de uma edição devolve o ato antigo e o estado "desatualizada" |
+| CF-T7 | Outro utilizador não lê, não cria nem deduz atos alheios |
+| CF-T8 | Entre as etapas A e C, nenhuma oferta aparece confirmada ou aprovada |
+
+### 21.13 Riscos residuais
+
+1. **O vendedor pode confirmar algo falso.** Fica o registo, não a prova.
+2. **Um pedido automático com a sessão do vendedor equivale a um clique.** O sistema prova que a sessão pediu, não que uma pessoa leu.
+3. **O administrador da base** pode alterar dados fora das funções. Está fora do que a aplicação controla.
+4. **Cansaço de confirmar:** cada alteração material obriga a rever. As sugestões pré-preenchidas ajudam, mas podem levar a confirmar sem ler.
+5. **Um campo material esquecido** no contador deixaria uma aprovação válida por engano. A comparação do instantâneo reduz o risco, se a sua lista for verificada à parte.
+6. **Até à Etapa D**, a aplicação continua a apresentar o COD por omissão como confirmado ao Revisor, salvo correção autorizada antes.
+7. **NÃO VERIFICADO:** bloqueios e bloqueio mútuo em execução real, desempenho do cálculo, base de testes e cobertura real do COD.
+
+### 21.14 Decisão pendente do proprietário
+
+| # | Decisão | Recomendação |
+|---|---|---|
+| **CF-A** | Origem da confirmação: A, B ou C | **C**, com as regras da 21.4, os estados da 21.5 e os invariantes da 21.8 |
+
+**Se aprovada**, ficam para o desenho da migração 1: o efeito de restaurar uma oferta arquivada e o tipo de bloqueio do produto.
+
+### 21.15 Estado depois da auditoria
+
+| Item | Estado |
+|---|---|
+| CF-A (origem da confirmação) | **PROPOSTA. AGUARDA APROVAÇÃO** |
+| Pontos 1, 2, 4 e 5 da 20.13 | PENDENTES |
+| T1, T1.1, T2.1 a T2.9 | APROVADAS, como na 20.15 |
+| T1.2 e T3 a T5 | PENDENTES |
+| D-1C-7 a D-1C-9; H1, H1.1, H2, H3, H3.1 e H3.2 | APROVADAS, por implementar |
+| D-1C-10 a D-1C-14, H4 e H5 | PENDENTES |
+| Política de retenção e exclusão de contas | PENDENTES |
+| MVP-1C1 | AINDA NÃO APROVADA |
+| MVP-1C2, MVP-1C3 e migrações 1 e 2 | NÃO AUTORIZADAS |
+| Cobertura real do COD | NÃO CONFIRMADA |
+
+O PRD-V2 e o roadmap não mudam.
