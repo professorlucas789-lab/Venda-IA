@@ -534,6 +534,220 @@ select prototipo_testes.igual('CP04 cada contador +1', prototipo_testes.par(), '
 select public.dblink_disconnect('a');
 select public.dblink_disconnect('b');
 
+-- ===========================================================================
+-- MVP-1C-D42: validação do par de revisões (com a chave estrangeira ainda ativa)
+-- ===========================================================================
+-- Instrução que valida o par tal como está AGORA: é o que o utilizador viu. Guarda-se antes de mudar os dados.
+create function prototipo_testes.visto(p_oferta text) returns text language sql as $$
+  select format('select prototipo.validar_par_revisoes(%L, %L, %s, %s)', o.id, p.id, o.revisao_material, p.revisao_material)
+    from prototipo.ofertas o join prototipo.produtos p on p.id = o.produto_id where o.id = p_oferta;
+$$;
+
+create function prototipo_testes.validar(p_teste text, p_validacao text, p_esperado text) returns void
+language plpgsql as $$
+declare
+  v_resultado text;
+begin
+  execute p_validacao into v_resultado;
+  perform prototipo_testes.igual(p_teste, v_resultado, p_esperado);
+end;
+$$;
+
+-- Fotografia de todos os dados: prova que validar não grava nada.
+create function prototipo_testes.fotografia() returns text language sql as $$
+  select md5(coalesce((select string_agg(o::text, '|' order by id) from prototipo.ofertas o), '')
+          || coalesce((select string_agg(p::text, '|' order by id) from prototipo.produtos p), ''));
+$$;
+
+set session authorization prototipo_app;
+select prototipo_testes.criar_produto('vp1');
+select prototipo_testes.criar_produto('vp2');
+select prototipo_testes.criar('v1');
+update prototipo.ofertas set produto_id = 'vp1' where id = 'v1';
+
+select prototipo_testes.fotografia() as foto \gset
+select prototipo_testes.visto('v1') as visto \gset
+select prototipo_testes.validar('V01 par atual', :'visto', 'ACEITE');
+select prototipo_testes.igual('V01 validar não altera nenhum dado', prototipo_testes.fotografia(), :'foto');
+
+update prototipo.ofertas set preco_oferta = 11111 where id = 'v1';
+select prototipo_testes.validar('V02 oferta alterada antes', :'visto', 'RECUSADO');
+
+select prototipo_testes.visto('v1') as visto \gset
+update prototipo.produtos set preco_venda = 22222 where id = 'vp1';
+select prototipo_testes.validar('V03 produto alterado antes', :'visto', 'RECUSADO');
+
+select prototipo_testes.visto('v1') as visto \gset
+update prototipo.ofertas set nome = 'Outra' where id = 'v1';
+update prototipo.produtos set nome = 'Outro' where id = 'vp1';
+select prototipo_testes.validar('V04 ambos alterados', :'visto', 'RECUSADO');
+
+select prototipo_testes.visto('v1') as visto \gset
+update prototipo.ofertas set promessa = 'B' where id = 'v1';
+update prototipo.ofertas set promessa = 'Promessa A' where id = 'v1';
+select prototipo_testes.validar('V05 A → B → A na oferta', :'visto', 'RECUSADO');
+
+select prototipo_testes.visto('v1') as visto \gset
+update prototipo.produtos set promessa_principal = 'B' where id = 'vp1';
+update prototipo.produtos set promessa_principal = 'Promessa A' where id = 'vp1';
+select prototipo_testes.validar('V06 A → B → A no produto', :'visto', 'RECUSADO');
+
+-- V07: vp2 fica com a mesma revisão de vp1, para a igualdade dos números não bastar.
+do $$
+begin
+  while prototipo_testes.revisao_produto('vp2') < prototipo_testes.revisao_produto('vp1') loop
+    update prototipo.produtos set preco_venda = preco_venda + 1 where id = 'vp2';
+  end loop;
+end;
+$$;
+select prototipo_testes.igual('V07 os dois produtos têm a mesma revisão',
+  prototipo_testes.revisao_produto('vp2'), prototipo_testes.revisao_produto('vp1'));
+select prototipo_testes.igual('V07 revisões certas, mas produto que não é o da oferta',
+  prototipo.validar_par_revisoes('v1', 'vp2', prototipo_testes.revisao('v1'), prototipo_testes.revisao_produto('vp2')), 'RECUSADO'::text);
+select prototipo_testes.visto('v1') as visto \gset
+update prototipo.ofertas set produto_id = 'vp2' where id = 'v1';
+select prototipo_testes.validar('V07 produto trocado', :'visto', 'RECUSADO');
+select prototipo_testes.igual('V07 produto antigo, com a revisão atual da oferta',
+  prototipo.validar_par_revisoes('v1', 'vp1', prototipo_testes.revisao('v1'), prototipo_testes.revisao_produto('vp1')), 'RECUSADO'::text);
+select prototipo_testes.validar('V07 par novo', prototipo_testes.visto('v1'), 'ACEITE');
+
+select prototipo_testes.igual('V08 oferta inexistente', prototipo.validar_par_revisoes('não-existe', 'vp1', 1, 1), 'RECUSADO'::text);
+select prototipo_testes.igual('V09 produto inexistente',
+  prototipo.validar_par_revisoes('v1', 'não-existe', prototipo_testes.revisao('v1'), 1), 'RECUSADO'::text);
+select prototipo_testes.igual('V09 parâmetros nulos', prototipo.validar_par_revisoes('v1', 'vp2', null, null), 'RECUSADO'::text);
+select prototipo_testes.igual('V09 tudo nulo', prototipo.validar_par_revisoes(null, null, null, null), 'RECUSADO'::text);
+
+select prototipo_testes.visto('v1') as visto \gset
+update prototipo.ofertas set whatsapp = '244900000009', preco_oferta = preco_oferta where id = 'v1';
+update prototipo.produtos set estado = 'escalar', custo_produto = 1 where id = 'vp2';
+select prototipo_testes.validar('V10 gravação não material', :'visto', 'ACEITE');
+reset session authorization;
+
+-- Concorrência. A ligação 'a' começa e fica com a transação aberta; 'b' tem de esperar por ela; 'a' termina
+-- com p_fim. Devolve o resultado de 'b' ou o código do erro. A segunda instrução de 'a' é opcional.
+create function prototipo_testes.sobrepor(p_teste text, p_primeira text, p_fim text, p_segunda text, p_primeira_2 text default null)
+returns text language plpgsql as $$
+declare
+  v_pid integer;
+  v_resultado text;
+begin
+  select pid into v_pid from public.dblink('b', 'select pg_backend_pid()') as t(pid integer);
+  perform public.dblink_exec('a', 'begin');
+  if p_primeira like 'select %' then
+    select r into v_resultado from public.dblink('a', p_primeira) as t(r text);
+    perform prototipo_testes.igual(p_teste || ': a validação que chega primeiro', v_resultado, 'ACEITE');
+  else
+    perform public.dblink_exec('a', p_primeira);
+  end if;
+  perform public.dblink_send_query('b', p_segunda);
+  perform prototipo_testes.igual(p_teste || ': quem chega depois espera', prototipo_testes.esperar_bloqueio(v_pid), true);
+  if p_primeira_2 is not null then
+    perform prototipo_testes.igual(p_teste || ': a segunda alteração de quem edita não fica presa',
+      public.dblink_exec('a', p_primeira_2), 'UPDATE 1');
+  end if;
+  perform public.dblink_exec('a', p_fim);
+  begin
+    select r into v_resultado from public.dblink_get_result('b') as t(r text);
+  exception when others then
+    v_resultado := sqlstate;
+  end;
+  perform * from public.dblink_get_result('b', false) as t(r text);
+  return v_resultado;
+end;
+$$;
+
+select prototipo_testes.ligar('a');
+select prototipo_testes.ligar('b');
+-- Quem edita nunca pode esperar por uma validação que está ela própria à espera.
+select public.dblink_exec('a', $$set lock_timeout = '500ms'$$);
+update prototipo.ofertas set produto_id = 'vp1' where id = 'v1';
+select sum(deadlocks) as deadlocks from pg_stat_database where datname = current_database() \gset
+
+select prototipo_testes.igual('VC01 oferta alterada antes da validação', prototipo_testes.sobrepor('VC01',
+  $$update prototipo.ofertas set preco_oferta = preco_oferta + 1 where id = 'v1'$$, 'commit', prototipo_testes.visto('v1')), 'RECUSADO'::text);
+
+select prototipo_testes.visto('v1') as visto \gset
+select prototipo_testes.igual('VC02 validação primeiro, oferta alterada depois', prototipo_testes.sobrepor('VC02',
+  :'visto', 'commit', $$update prototipo.ofertas set preco_oferta = preco_oferta + 1 where id = 'v1'$$), 'UPDATE 1'::text);
+select prototipo_testes.validar('VC02 depois da alteração, o mesmo par', :'visto', 'RECUSADO');
+select prototipo_testes.visto('v1') as visto \gset
+select prototipo_testes.igual('VC02 validação primeiro, produto alterado depois', prototipo_testes.sobrepor('VC02 produto',
+  :'visto', 'commit', $$update prototipo.produtos set preco_venda = preco_venda + 1 where id = 'vp1'$$), 'UPDATE 1'::text);
+select prototipo_testes.validar('VC02 produto: depois da alteração, o mesmo par', :'visto', 'RECUSADO');
+
+select prototipo_testes.igual('VC03 produto alterado antes da validação', prototipo_testes.sobrepor('VC03',
+  $$update prototipo.produtos set preco_venda = preco_venda + 1 where id = 'vp1'$$, 'commit', prototipo_testes.visto('v1')), 'RECUSADO'::text);
+
+select prototipo_testes.revisao('v1') as antes \gset
+select prototipo_testes.igual('VC04 produto trocado antes da validação', prototipo_testes.sobrepor('VC04',
+  $$update prototipo.ofertas set produto_id = 'vp2' where id = 'v1'$$, 'commit', prototipo_testes.visto('v1')), 'RECUSADO'::text);
+select prototipo_testes.igual('VC04 a troca ficou completa',
+  (select produto_id || ' ' || (revisao_material - :antes) from prototipo.ofertas where id = 'v1'), 'vp2 1'::text);
+select prototipo_testes.visto('v1') as visto \gset
+select prototipo_testes.igual('VC04 validação primeiro, troca depois', prototipo_testes.sobrepor('VC04 inverso',
+  :'visto', 'commit', $$update prototipo.ofertas set produto_id = 'vp1' where id = 'v1'$$), 'UPDATE 1'::text);
+select prototipo_testes.validar('VC04 depois da troca, o mesmo par', :'visto', 'RECUSADO');
+-- Validar já com o produto novo, enquanto a troca para ele está por terminar.
+select prototipo_testes.igual('VC04 validação com o produto de destino', prototipo_testes.sobrepor('VC04 destino',
+  $$update prototipo.ofertas set produto_id = 'vp2' where id = 'v1'$$, 'commit',
+  format($$select prototipo.validar_par_revisoes('v1', 'vp2', %s, %s)$$, prototipo_testes.revisao('v1'), prototipo_testes.revisao_produto('vp2'))),
+  'RECUSADO'::text);
+select prototipo_testes.igual('VC04 a troca é desfeita', prototipo_testes.sobrepor('VC04 rollback',
+  $$update prototipo.ofertas set produto_id = 'vp1' where id = 'v1'$$, 'rollback', prototipo_testes.visto('v1')), 'ACEITE'::text);
+
+select prototipo_testes.igual('VC05 quem edita segue a ordem oferta → produto', prototipo_testes.sobrepor('VC05 oferta → produto',
+  $$update prototipo.ofertas set preco_oferta = preco_oferta + 1 where id = 'v1'$$, 'commit', prototipo_testes.visto('v1'),
+  $$update prototipo.produtos set preco_venda = preco_venda + 1 where id = 'vp2'$$), 'RECUSADO'::text);
+select prototipo_testes.igual('VC05 quem edita segue a ordem produto → oferta', prototipo_testes.sobrepor('VC05 produto → oferta',
+  $$update prototipo.produtos set preco_venda = preco_venda + 1 where id = 'vp2'$$, 'commit', prototipo_testes.visto('v1'),
+  $$update prototipo.ofertas set preco_oferta = preco_oferta + 1 where id = 'v1'$$), 'RECUSADO'::text);
+
+select prototipo_testes.igual('VC06 rollback na oferta', prototipo_testes.sobrepor('VC06',
+  $$update prototipo.ofertas set preco_oferta = preco_oferta + 1 where id = 'v1'$$, 'rollback', prototipo_testes.visto('v1')), 'ACEITE'::text);
+select prototipo_testes.igual('VC06 rollback no produto', prototipo_testes.sobrepor('VC06 produto',
+  $$update prototipo.produtos set preco_venda = preco_venda + 1 where id = 'vp2'$$, 'rollback', prototipo_testes.visto('v1')), 'ACEITE'::text);
+
+-- Duas validações ao mesmo tempo não se bloqueiam.
+select public.dblink_exec('a', 'begin');
+select prototipo_testes.igual('VC07 primeira de duas validações',
+  (select r from public.dblink('a', prototipo_testes.visto('v1')) as t(r text)), 'ACEITE'::text);
+select prototipo_testes.igual('VC07 segunda, com a primeira aberta',
+  (select r from public.dblink('b', prototipo_testes.visto('v1')) as t(r text)), 'ACEITE'::text);
+select public.dblink_exec('a', 'commit');
+
+-- `repeatable read`: a leitura antiga não serve para aceitar.
+select prototipo_testes.visto('v1') as visto \gset
+select public.dblink_exec('b', 'begin isolation level repeatable read');
+select prototipo_testes.igual('VC08 repeatable read, sem alterações', (select r from public.dblink('b', :'visto') as t(r text)), 'ACEITE'::text);
+select public.dblink_exec('b', 'rollback');
+select public.dblink_exec('b', 'begin isolation level repeatable read');
+select * from public.dblink('b', 'select count(*) from prototipo.ofertas') as t(n bigint);
+select public.dblink_exec('a', $$update prototipo.ofertas set preco_oferta = preco_oferta + 1 where id = 'v1'$$);
+select prototipo_testes.igual('VC08 repeatable read, alterada depois do início', (select r from public.dblink('b', :'visto') as t(r text)), 'RECUSADO'::text);
+select public.dblink_exec('b', 'rollback');
+
+select prototipo_testes.igual('VC09 produto apagado, com as ofertas, antes da validação', prototipo_testes.sobrepor('VC09',
+  $$delete from prototipo.produtos where id = 'vp2'$$, 'commit', prototipo_testes.visto('v1')), 'RECUSADO'::text);
+
+-- Linha ocupada para lá do limite: recusa em vez de ficar à espera sem fim.
+select prototipo_testes.criar('v2');
+select public.dblink_exec('b', $$set statement_timeout = '30s'$$);
+select public.dblink_exec('a', 'begin');
+select public.dblink_exec('a', $$update prototipo.ofertas set preco_oferta = preco_oferta + 1 where id = 'v2'$$);
+select clock_timestamp() as inicio \gset
+select prototipo_testes.igual('VC10 linha sempre ocupada', (select r from public.dblink('b', prototipo_testes.visto('v2')) as t(r text)), 'RECUSADO'::text);
+select prototipo_testes.igual('VC10 no máximo 12 s', clock_timestamp() - :'inicio'::timestamptz < interval '13 seconds', true);
+select public.dblink_exec('a', 'rollback');
+
+select public.dblink_disconnect('a');
+select public.dblink_disconnect('b');
+select pg_sleep(0.2);
+select prototipo_testes.igual('VC nenhum bloqueio mútuo em toda a secção',
+  (select sum(deadlocks) from pg_stat_database where datname = current_database()), :deadlocks::numeric);
+select prototipo_testes.igual('VC o esquema só tem ofertas e produtos: não existe onde gravar atos ou aprovações',
+  (select string_agg(relname, ', ' order by relname) from pg_class where relnamespace = 'prototipo'::regnamespace and relkind in ('r', 'p', 'v', 'm', 'S')),
+  'ofertas, produtos'::text);
+
 -- Repõe a tabela como contador.sql a criou, para se poder repetir.
 alter table prototipo.ofertas drop constraint ensaio_produto_fk;
 

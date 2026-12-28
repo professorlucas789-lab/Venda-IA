@@ -262,4 +262,72 @@ revoke all on function prototipo.controlar_revisao_produto() from public;
 grant select, insert, update, delete on prototipo.produtos to prototipo_app;
 grant execute on function prototipo.produto_mudou_materialmente(prototipo.produtos, prototipo.produtos) to prototipo_app;
 
+-- ===========================================================================
+-- 7. Validação do par de revisões (MVP-1C-D42)
+-- ===========================================================================
+-- Diz se a oferta e o produto continuam nas revisões que o utilizador analisou.
+-- 'ACEITE' é só o resultado desta verificação: não aprova, não grava e não autoriza nada. Vale enquanto
+-- a transação de quem chama estiver aberta, porque é ela que segura os bloqueios das duas linhas.
+--
+-- Bloqueios. `for share` impede alterações e deixa passar as chaves estrangeiras (`for key share`).
+-- Uma ordem fixa com espera não chega: quem edita a oferta e depois o produto usa a ordem inversa e há
+-- bloqueio mútuo. Por isso a função só espera quando não segura nenhuma das linhas: espera pela primeira
+-- e pede a segunda com `nowait`. Se esta estiver ocupada, larga a primeira (o bloco com `exception` é
+-- desfeito) e recomeça pela que estava ocupada.
+--
+-- Cada espera dura no máximo 2 s. Sem os dois bloqueios em 6 tentativas, recusa.
+create function prototipo.validar_par_revisoes(
+  p_oferta_id text,
+  p_produto_id text,
+  p_revisao_oferta bigint,
+  p_revisao_produto bigint
+)
+returns text
+language plpgsql
+volatile
+security invoker
+set search_path = ''
+set lock_timeout = '2s'
+as $$
+declare
+  v_produto_da_oferta text;
+  v_revisao_oferta bigint;
+  v_revisao_produto bigint;
+begin
+  for v_tentativa in 1..6 loop
+    begin
+      if v_tentativa % 2 = 1 then
+        select p.revisao_material into v_revisao_produto
+          from prototipo.produtos p where p.id = p_produto_id for share;
+        select o.produto_id, o.revisao_material into v_produto_da_oferta, v_revisao_oferta
+          from prototipo.ofertas o where o.id = p_oferta_id for share nowait;
+      else
+        select o.produto_id, o.revisao_material into v_produto_da_oferta, v_revisao_oferta
+          from prototipo.ofertas o where o.id = p_oferta_id for share;
+        select p.revisao_material into v_revisao_produto
+          from prototipo.produtos p where p.id = p_produto_id for share nowait;
+      end if;
+
+      -- Valores lidos já com as duas linhas bloqueadas. Uma linha inexistente ou um parâmetro nulo
+      -- dá null, e null nunca é aceite.
+      if v_produto_da_oferta = p_produto_id
+         and v_revisao_oferta = p_revisao_oferta
+         and v_revisao_produto = p_revisao_produto then
+        return 'ACEITE';
+      end if;
+      return 'RECUSADO';
+    exception
+      when lock_not_available or deadlock_detected then
+        null; -- larga o que tinha e tenta pela outra ordem
+      when serialization_failure then
+        return 'RECUSADO'; -- `repeatable read`: a linha mudou depois do início da transação
+    end;
+  end loop;
+  return 'RECUSADO';
+end;
+$$;
+
+revoke all on function prototipo.validar_par_revisoes(text, text, bigint, bigint) from public;
+grant execute on function prototipo.validar_par_revisoes(text, text, bigint, bigint) to prototipo_app;
+
 commit;
