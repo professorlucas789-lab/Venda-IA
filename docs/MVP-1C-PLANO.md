@@ -1944,3 +1944,219 @@ Nenhuma destas dependências é resolvida aqui.
 | Migrações 1 e 2 | **NÃO AUTORIZADAS** |
 
 O roteiro, os departamentos, os agentes e o VendaFlow Brain não mudam.
+
+---
+
+## 20. Deliberação formal — T2.1 a T2.9
+
+> **DATA:** 28/12/2026.
+> **ESTADO: APROVADAS PELO PROPRIETÁRIO.** T2.8 tem limite de autorização; T2.9 tem implementação condicionada.
+> **A aprovação é arquitetural.** Não autoriza código, SQL, migrações, RLS, alteração de outros contratos, ativação de regras, commit, push nem publicação. Cada etapa exige Micro-PRD e autorização próprios.
+> **COBERTURA REAL DO COD (pagamento na entrega): NÃO CONFIRMADA.** Aprovar a T2.5 não confirma nenhuma zona.
+> **Leitura do documento:** as secções 1 a 19 ficam intactas, como histórico. Onde a contradigam, prevalece esta secção. O restante detalhe das secções 18 e 19 é **referência de trabalho, não aprovada**.
+> **Nada foi implementado nem testado.**
+
+### 20.1 T2.1: contrato comercial estruturado — APROVADA
+
+As condições de entrega passam a ter um contrato estruturado, com **campos opcionais**. O contrato distingue:
+
+| Situação | Significado |
+|---|---|
+| Informação confirmada | Uma pessoa confirmou-a |
+| Informação não declarada | O vendedor não respondeu |
+| Informação não aplicável | A pergunta não faz sentido nesta oferta |
+| Condição pendente de revisão | Está declarada, mas ainda ninguém a confirmou |
+
+**Guardar uma oferta não confirma as suas condições.**
+
+### 20.2 T2.2: condições associadas à oferta — APROVADA
+
+1. As condições pertencem à **oferta**.
+2. Não passam automaticamente para as outras ofertas do mesmo produto.
+3. Não são duplicadas automaticamente em `produtos`.
+4. Duas ofertas do mesmo produto podem ter condições logísticas diferentes.
+
+### 20.3 T2.3: JSON com versão, validado no servidor e na base — APROVADA
+
+| Requisito | Conteúdo |
+|---|---|
+| Versão | Explícita em cada contrato |
+| Estrutura | Previsível, com campos opcionais |
+| Tipos e valores | Controlados e validados |
+| Estruturas inválidas | Rejeitadas |
+| Importação | Compatível |
+| Dados antigos | Compatíveis: continuam a abrir |
+| Instantâneos | Preservados com a versão que tinham |
+
+**Consequência já verificada (19.2):** as ofertas são gravadas diretamente do navegador para a base. Nessa gravação, a validação da base é a única barreira.
+
+Rejeitar uma estrutura inválida **ao gravar** não pode esconder uma oferta **ao ler**. Bibliotecas, esquema e validadores ficam por escolher.
+
+### 20.4 T2.4: condições por zona — APROVADA
+
+Suportadas desde a primeira versão. Cada zona pode declarar: identificação, modalidade de entrega, prazo mínimo, prazo máximo, unidade temporal, prazo estimado ou garantido, custo cobrado ao cliente, moeda e condições especiais.
+
+- Todos são opcionais quando não se apliquem.
+- **Não se presume cobertura nacional.**
+- **Não se inventam zonas de operação.**
+
+### 20.5 T2.5: COD por zona — APROVADA
+
+O COD é configurável por zona. **A cobertura real ainda não foi confirmada pelo proprietário.** Por isso:
+
+1. Não se assume COD em todas as zonas.
+2. Não se assume COD em toda a Luanda.
+3. Não se assume COD em todas as províncias de Angola.
+4. Não se assume COD internacional.
+5. Falta de informação não é cobertura confirmada.
+6. Não se cria uma lista fictícia de zonas autorizadas.
+
+As zonas reais serão configuradas mais tarde, com informação comercial confirmada. **A decisão de arquitetura não confirma cobertura logística.**
+
+### 20.6 T2.6: COD ausente deixa de significar SIM — APROVADA
+
+| Estado | Significado |
+|---|---|
+| **SIM** | O vendedor declarou que aceita |
+| **NÃO** | O vendedor declarou que não aceita |
+| **NÃO INFORMADO** | Não há resposta. **Não é uma confirmação** |
+
+- Aplica-se à importação **e** ao formulário, que terá de permitir os três estados.
+- **Requisito futuro:** compatibilidade com registos e ficheiros antigos.
+- Não há atualização automática de dados existentes. Importadores e formulários ficam como estão.
+
+### 20.7 T2.7: oferta sem condições de entrega — APROVADA
+
+Uma oferta pode ser guardada, revista e aprovada sem condições de entrega, se:
+
+1. não tiver promessas logísticas por confirmar;
+2. não apresentar dados inventados;
+3. não confundir falta de informação com entrega gratuita;
+4. não presumir prazo nem cobertura;
+5. mostrar um aviso quando for relevante para produtos físicos;
+6. não exigir entrega física a produtos digitais ou serviços.
+
+Uma afirmação logística usada num texto precisa de suporte comercial adequado.
+
+### 20.8 T2.8: fim das promessas automáticas — APROVADA COM LIMITE DE AUTORIZAÇÃO
+
+A arquitetura deve eliminar promessas comerciais automáticas sem fundamento confirmado. Exemplos: "Entrega rápida", "Acesso imediato depois do pagamento", "Entrega gratuita", "Cobertura nacional" e "Prazo garantido". Só podem ser usadas com dados ou condições verificáveis que as sustentem.
+
+**Limite:** autoriza **exclusivamente** a formalização documental. **Não autoriza** modificar o contrato MVP-1A, o código do Copywriter, os modelos de texto ou o Revisor, executar testes de implementação nem publicar.
+
+**Dependências:**
+- **D-1C-11: PENDENTE.**
+- A harmonização da MVP-1A (secção 7, n.º 8, e T10) exige autorização própria.
+
+Até lá, "Entrega rápida" e "Acesso imediato" **continuam nos textos em produção**.
+
+### 20.9 T2.9: estrutura na futura migração 1 — APROVADA COM IMPLEMENTAÇÃO CONDICIONADA
+
+A estrutura comercial de entrega entra no **desenho** da futura migração 1 aditiva. Pressupõe compatibilidade com T1, T1.1, H1, H1.1, D-1C-7, D-1C-8, D-1C-9, a estrutura de atos comerciais e os instantâneos de aprovação.
+
+**Não autoriza criar nem executar a migração.** A estratégia final depende da auditoria das dependências.
+
+### 20.10 Invariantes
+
+| # | Invariante |
+|---|---|
+| **I-T2-01** | Nenhuma promessa logística é confirmada por omissão |
+| **I-T2-02** | COD não significa entrega rápida |
+| **I-T2-03** | COD não significa entrega gratuita |
+| **I-T2-04** | O custo do vendedor é diferente do custo cobrado ao cliente |
+| **I-T2-05** | Não informado, gratuito, zero e não aplicável são estados distintos |
+| **I-T2-06** | Alterações comerciais materiais invalidam a aprovação anterior |
+| **I-T2-07** | Importar ou guardar não aprova automaticamente uma oferta |
+| **I-T2-08** | Copywriter e Revisor usam o mesmo contexto comercial confirmado |
+| **I-T2-09** | As condições de uma zona não se extrapolam para zonas não confirmadas |
+| **I-T2-10** | A confirmação humana não prova o cumprimento efetivo da entrega |
+
+Substituem a lista E1 a E8 da 19.12. **São regras para o futuro:** a aplicação atual ainda não cumpre I-T2-01, I-T2-02 nem I-T2-08 (evidência em 19.12).
+
+### 20.11 Materialidade
+
+Invalidam a aprovação comercial as alterações de:
+
+| Alteração | Exemplo |
+|---|---|
+| Prazo | 24 horas para 48 horas |
+| Unidade temporal | Horas para dias |
+| Custo ao cliente | Gratuito para 1.000 Kz |
+| Cobertura | Acrescentar ou retirar uma zona |
+| Modalidade logística | Entrega para levantamento |
+| Estado do COD | Não informado para SIM |
+| Garantia logística | Estimado para garantido |
+| Condições especiais comercialmente relevantes | Uma restrição visível ao cliente |
+
+Os exemplos são ilustrativos: não descrevem a operação real.
+
+**H1 mantém-se:** a sequência A → B → A **não** restaura a aprovação. Contadores, triggers e funções não mudam nesta etapa. As alterações não materiais seguem a 15.1.
+
+### 20.12 Dependências e impactos futuros
+
+| Área | Impacto futuro | O que falta |
+|---|---|---|
+| Contrato MVP-1A | Textos por modelos, T10 e camada 1 do Revisor | Autorização própria |
+| Contrato MVP-1B | Mais contexto nas instruções; reserva de custo por medir | Avaliação própria |
+| Copywriter de Conteúdo | Só afirma o que está suportado, com a zona | Alteração à MVP-1A |
+| Copywriter de Conversa | O mesmo nas objeções e na mensagem de WhatsApp | Alteração à MVP-1A |
+| Revisor determinístico | Comparar as afirmações com os dados; aceitar o custo de entrega só em frases sobre entrega | D-1C-12 e MVP-1A |
+| Revisor com IA | Receber o mesmo contexto do Copywriter (I-T2-08) | D-1C-12; T5 para a validade do parecer |
+| Modelos comerciais | Retirar as promessas sem fundamento | D-1C-11 e MVP-1A |
+| Importação e exportação | Três estados do COD, contrato e nova versão do formato | Desenho |
+| Versionamento | O contrato entra na revisão material | Migração 1 |
+| Histórico de aprovação | O instantâneo guarda o contrato e a versão | T1, T1.1; T1.2 para contas excluídas |
+| VendaFlow Brain | Uma preferência guardada ("diz sempre entrega grátis") não pode servir de confirmação | Regra a definir no desenho |
+| Análise financeira | O custo cobrado ao cliente **pode exigir rever a fórmula da margem**, que hoje desconta toda a entrega | Análise própria. A fórmula não muda |
+| Migração 1 | Ver 20.13 | Autorização |
+
+### 20.13 Impacto nas migrações
+
+| Migração | Efeito desta deliberação |
+|---|---|
+| **1 (aditiva)** | O desenho inclui o contrato em `ofertas`, a validação na base, a sua entrada na revisão material e no instantâneo. Sem preencher dados existentes |
+| **2** | Sem trabalho próprio de T2 identificado |
+
+A sequência A a D da secção 17 mantém-se: gravação de atos fechada no início e abertura independente (T1.1).
+
+**Por harmonizar no desenho**, porque a deliberação não os fecha:
+
+| # | Ponto |
+|---|---|
+| 1 | **Modalidade:** a 19.3 punha o tipo de disponibilização na oferta e adiava a modalidade. A T2.4 aprova a modalidade **por zona**. Falta definir como convivem |
+| 2 | **Moeda por zona:** a 18.7 propunha não a pedir. A T2.4 inclui-a. O MVP só trata kwanzas: falta a regra para moedas diferentes na mesma oferta |
+| 3 | **"Confirmada" e "pendente de revisão":** falta definir se são guardadas ou calculadas a partir dos atos. A 18.6 recomenda calcular, para o navegador não poder declarar uma confirmação |
+| 4 | **Coluna `pagamento_na_entrega`:** falta definir como convive com o COD por zona e com ofertas antigas. A 19.7 é uma proposta |
+| 5 | **Custo zero:** falta definir se é aceite como custo ao cliente ou se obriga a escolher "gratuito" |
+
+### 20.14 Riscos residuais
+
+1. Até haver implementação, a aplicação continua a escrever promessas sem confirmação e a marcar o COD por omissão.
+2. Nas ofertas existentes não se distingue um SIM escolhido de um SIM por omissão.
+3. O vendedor pode confirmar condições que não cumpre (I-T2-10).
+4. As regras por expressões não apanham todas as promessas; a revisão humana continua necessária.
+5. A migração 1 fica maior e mais difícil de rever.
+6. **NÃO VERIFICADO:** cobertura real do COD, comportamento na base de testes, políticas da Meta e regras angolanas de informação ao consumidor.
+
+### 20.15 Estado depois da deliberação
+
+| Item | Estado |
+|---|---|
+| T1 e T1.1 | **APROVADAS**, por implementar |
+| T1.2 | PENDENTE |
+| T2.1 a T2.7 | **APROVADAS**, por implementar |
+| T2.8 | **APROVADA COM LIMITE DE AUTORIZAÇÃO**: só documentação |
+| T2.9 | **APROVADA COM IMPLEMENTAÇÃO CONDICIONADA** |
+| T3 a T5 | PENDENTES |
+| D-1C-7 a D-1C-9 | **APROVADAS**, por implementar |
+| H1, H1.1, H2, H3, H3.1 e H3.2 | **APROVADAS**, por implementar |
+| D-1C-10 a D-1C-14 | PENDENTES |
+| H4 e H5 | PENDENTES |
+| MVP-1C1 | **AINDA NÃO APROVADA** |
+| MVP-1C2 e MVP-1C3 | **NÃO AUTORIZADAS** |
+| Migrações 1 e 2 | **NÃO AUTORIZADAS** |
+| Política de retenção | PENDENTE |
+| Exclusão de contas | PENDENTE |
+| Cobertura real do COD | **NÃO CONFIRMADA** |
+
+O PRD-V2 não muda: fases oficiais, nove departamentos, 21 agentes, VendaFlow Brain, fluxo estratégico, pesquisa de produtos, estratégia comercial, criação de ofertas, geração de anúncios e monitorização. As decisões reforçam a integridade comercial.
