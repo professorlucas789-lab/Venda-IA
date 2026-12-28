@@ -2440,3 +2440,118 @@ O acrescento é necessário: a permissão atual sobre `ofertas` e `produtos` abr
 | Cobertura real do COD | NÃO CONFIRMADA |
 
 O PRD-V2 e o roadmap não mudam.
+
+---
+
+## 22. Deliberação formal CF-A — Origem e validade da confirmação comercial
+
+> **DECISÃO: CF-A. ALTERNATIVA: C. ESTADO: APROVADA PELO PROPRIETÁRIO. DATA: 28/12/2026.**
+> **A aprovação é arquitetural.** Não autoriza código, SQL, migrações, RLS, funções, alteração de outros contratos, abertura da gravação de atos, commit, push nem publicação. Cada etapa exige Micro-PRD e autorização próprios.
+> **Leitura do documento:** as secções 1 a 21 ficam intactas, como histórico. Onde a contradigam, prevalece esta secção. O restante detalhe da secção 21 (regras da 21.4, estados da 21.5, versões da 21.6, bloqueios da 21.7 e invariantes CF-01 a CF-12) é **referência de trabalho, não aprovada**.
+> **Nada foi implementado nem testado.** O servidor e a base ainda não aplicam a CF-A.
+
+### 22.1 Alternativa aprovada
+
+1. A oferta guarda **exclusivamente dados comerciais declarativos**.
+2. A confirmação e a aprovação **não são** booleanos editáveis na oferta.
+3. A validade é **calculada** a partir de atos persistidos, versões materiais e regras de autorização no servidor. Os atos são validados e controlados pelo servidor e pela base.
+4. O navegador **não guarda** uma fonte independente de verdade para a aprovação.
+
+**Efeito na 20.13:** fica resolvido o ponto 3. "Confirmada" e "pendente de revisão" são calculadas, não guardadas na oferta. Os pontos 1, 2, 4 e 5 continuam pendentes.
+
+### 22.2 Invariantes aprovados
+
+| # | Invariante |
+|---|---|
+| **CF-A-01** | Guardar uma oferta não a aprova |
+| **CF-A-02** | Importar dados não confirma nem aprova uma oferta |
+| **CF-A-03** | Uma confirmação humana não equivale a verificação independente da condição |
+| **CF-A-04** | Só operações autorizadas pelo servidor podem criar atos |
+| **CF-A-05** | Cada ato identifica o utilizador autenticado, a oferta, a versão material e o contexto comercial aplicável |
+| **CF-A-06** | Alterações materiais retiram a validade às aprovações antigas |
+| **CF-A-07** | A sequência A → B → A não restaura a aprovação anterior |
+| **CF-A-08** | A ausência de dados ou de atos não pode ser interpretada como aprovação válida |
+| **CF-A-09** | Uma aprovação de texto não equivale automaticamente à aprovação comercial da oferta |
+| **CF-A-10** | A validade é verificada no servidor antes de autorizar atos protegidos |
+
+Completam I-T2-01 a I-T2-10 e I1 a I10; não os substituem. Uma aprovação antiga perde a **validade**, não o registo: o ato permanece no histórico (15.1). A CF-A-10 não dispensa a proteção na base, exigida pela Salvaguarda 1 (13.5).
+
+### 22.3 Dependências técnicas da implementação futura
+
+| # | Dependência | Ligação | Estado |
+|---|---|---|---|
+| 1 | Contador material persistido | 15.1 | Não existe |
+| 2 | Proteção contra a escrita direta pelo navegador | 21.2 | Não existe: a permissão atual abrange qualquer coluna nova de `ofertas` e `produtos` |
+| 3 | `atos_oferta` | 17.1 | Não existe |
+| 4 | Validação de titularidade | AB-6 | Por implementar |
+| 5 | Captura da versão material em cada ato | CF-A-05 | Por desenhar |
+| 6 | Integridade transacional | 21.7 | Por desenhar e testar |
+| 7 | Bloqueios de concorrência | 21.7 | Por desenhar e testar |
+| 8 | Verificação da versão na decisão do entregável | `decidir_entregavel`, Etapa D | Não existe; o texto também não guarda a versão da oferta de que nasceu |
+| 9 | Compatibilidade com H1 | 15.1 | Por provar |
+| 10 | Compatibilidade com H1.1 | 15.2 | Por provar; depende também de T4 e T5 |
+| 11 | Arquivamento seguro | 15.4, AB-1 | Não existe |
+| 12 | Testes na base de testes | 21.12 | Por executar |
+
+**Por definir no desenho, sem aprovação aqui:** se cada ato guarda uma versão ou duas (oferta e produto), o tipo e a ordem dos bloqueios, o efeito de restaurar uma oferta arquivada e o lugar da regra de cálculo.
+
+### 22.4 Sequência de implementação
+
+A CF-A **não altera** a sequência aprovada (17.4):
+
+| Etapa | Conteúdo | Papel da CF-A |
+|---|---|---|
+| **A** | Migração 1, aditiva | Estruturas, com a gravação de atos fechada |
+| **B** | Compatibilidade da aplicação e arquivamento | Nenhuma oferta pode aparecer confirmada ou aprovada |
+| **C** | Abertura separada da gravação de atos | Primeiros atos; a validade passa a poder ser calculada |
+| **D** | Migração 2 e bloqueios | A validade passa a condicionar os atos protegidos |
+
+A gravação de atos permanece **FECHADA** até autorização própria e cumprimento de AB-1 a AB-10 (17.2). Esta deliberação não antecipa a abertura nem dá por cumprida nenhuma dessas condições.
+
+### 22.5 Limites de autorização
+
+- **Autorizado:** só o registo desta decisão neste documento.
+- **Não autorizado:** implementar a CF-A, criar a migração 1 ou 2, criar `atos_oferta` ou o contador, alterar RLS ou funções, mudar a lógica de aprovação, abrir a gravação de atos e iniciar a MVP-1C2 ou a MVP-1C3.
+- Os contratos MVP-1A, MVP-1B e de integridade **não mudam**. As alterações de que a implementação precise (21.11) exigem autorização própria.
+
+### 22.6 Riscos remanescentes
+
+1. **T1.2 continua pendente**, tal como a política de exclusão de contas. O ato identifica o utilizador (CF-A-05) e falta decidir o que lhe acontece quando a conta é excluída.
+2. **A gravação dos atos continua desativada:** a tabela não existe. Nenhuma oferta tem hoje aprovação comercial.
+3. **Os textos atuais ainda podem ser aprovados** sem comparação da versão material.
+4. **O aviso D33 é só uma proteção visual.** Baseia-se na data de gravação da oferta: não bloqueia, não deteta alterações ao produto e pode avisar sem alteração comercial. Falta validá-lo no navegador.
+5. **O servidor ainda não implementa a CF-A.**
+6. **A base de testes ainda precisa de validação** antes de receber futuras migrações.
+7. **O vendedor pode confirmar algo falso** (CF-A-03). O sistema regista quem confirmou, não prova que é verdade.
+
+**Atualização da 21.2 e da 21.13 (n.º 6):** nesta branch, as instruções do Revisor já não dizem que o pagamento na entrega "está confirmado"; dizem que está marcado e que isso não é uma confirmação comercial. A produção mantém o texto antigo.
+
+### 22.7 Próximo bloqueio relevante
+
+**O desenho da migração 1 (Etapa A).** Antes de a escrever, falta decidir:
+1. os pontos 1, 2, 4 e 5 da 20.13, para o contrato de entrega;
+2. a ligação dos atos à conta: regra provisória ou esperar por T1.2 (17.3);
+3. os pontos por definir da 22.3.
+
+É também preciso confirmar o acesso e o estado da base de testes. T1.2 tem de estar decidida antes da Etapa C.
+
+### 22.8 Estado depois da deliberação
+
+| Item | Estado |
+|---|---|
+| CF-A, alternativa C | **APROVADA**, por implementar |
+| T1 e T1.1 | **APROVADAS**, por implementar |
+| T1.2 | PENDENTE |
+| T2.1 a T2.9 | **APROVADAS**, com os limites já documentados (20.15) |
+| Pontos 1, 2, 4 e 5 da 20.13 | PENDENTES |
+| T3 a T5 | PENDENTES |
+| D-1C-7 a D-1C-9; H1, H1.1, H2, H3, H3.1 e H3.2 | **APROVADAS**, por implementar |
+| D-1C-10 a D-1C-14 | PENDENTES |
+| H4 e H5 | PENDENTES |
+| Política de retenção e exclusão de contas | PENDENTES |
+| MVP-1C1 | **AINDA NÃO APROVADA** |
+| MVP-1C2 e MVP-1C3 | **NÃO AUTORIZADAS** |
+| Migrações 1 e 2 | **NÃO AUTORIZADAS** |
+| Cobertura real do COD | **NÃO CONFIRMADA** |
+
+O PRD-V2 e o roadmap não mudam.
