@@ -35,9 +35,13 @@ function precoTexto(produto: ProdutoCopy, oferta: OfertaCopy): string {
   return produto.tipo !== "infoproduto" && oferta.quantidade > 1 ? `${oferta.quantidade} unidades por ${preco}` : preco;
 }
 
-function linhaEntrega(produto: ProdutoCopy, oferta: OfertaCopy): string {
+/**
+ * Linha de entrega ou acesso; null quando não há nada a dizer.
+ * Nunca promete rapidez, prazo, cobertura nem gratuitidade: a oferta não tem esses dados.
+ */
+function linhaEntrega(produto: ProdutoCopy, oferta: OfertaCopy): string | null {
   if (produto.tipo === "infoproduto") return "Acesso imediato depois do pagamento.";
-  return oferta.pagamentoNaEntrega ? "Entrega rápida e pagamento só na entrega." : "Entrega rápida.";
+  return oferta.pagamentoNaEntrega ? "Com pagamento só na entrega." : null;
 }
 
 export function gerarHeadlines(produto: ProdutoCopy, oferta: OfertaCopy): string[] {
@@ -64,7 +68,7 @@ export function gerarTextos(produto: ProdutoCopy, oferta: OfertaCopy): TextosOfe
     "",
     `${promessa}.`,
     `${produto.nome}: ${preco}.`,
-    entrega,
+    ...(entrega ? [entrega] : []),
     "👉 Toque em \"Enviar mensagem\" e faça já o seu pedido."
   ].join("\n");
 
@@ -83,7 +87,7 @@ export function gerarTextos(produto: ProdutoCopy, oferta: OfertaCopy): TextosOfe
     ...(oferta.garantia ? [`🛡️ Garantia: ${frase(oferta.garantia)}.`] : []),
     "",
     `💰 ${produto.nome}: ${preco}.`,
-    `🚚 ${entrega}`,
+    ...(entrega ? [`🚚 ${entrega}`] : []),
     "",
     "👉 Toque em \"Enviar mensagem\" e fale connosco no WhatsApp. Respondemos rápido."
   ].join("\n");
