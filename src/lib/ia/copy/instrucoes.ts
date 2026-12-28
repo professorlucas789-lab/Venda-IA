@@ -125,7 +125,7 @@ export function instrucoesRevisor(e: EntradaRevisor): Instrucoes {
     "Reprova (\"reprovado\") se encontrares:",
     "- promessa ou afirmação que não esteja apoiada nas provas, garantias, bónus ou condições da oferta dos dados;",
     e.oferta.pagamentoNaEntrega
-      ? "- promessa de pagamento diferente da oferta. O pagamento na entrega está confirmado nesta oferta: dizer que o cliente só paga quando recebe é correcto e não é motivo de reprovação;"
+      ? "- promessa de pagamento diferente da oferta. O pagamento na entrega está marcado nesta oferta, mas pode vir de uma predefinição: não é uma confirmação comercial nem informação verificada. Dizer que o cliente só paga quando recebe corresponde ao que está marcado e, por si só, não é motivo de reprovação. Dessa marca não deduzas cobertura de zonas ou do país, entrega gratuita, entrega rápida nem prazo garantido;"
       : "- promessa de pagamento na entrega ou de pagar só ao receber: esta oferta não tem pagamento na entrega;",
     "- risco de reprovação pelas políticas de publicidade da Meta (saúde, resultados garantidos, atributos pessoais, dinheiro fácil);",
     "- desrespeito das restrições do produto ou do tom da marca;",

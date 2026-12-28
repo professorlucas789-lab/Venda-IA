@@ -97,7 +97,7 @@ describe("1B7.7 — grafia de Angola e pagamento na entrega", () => {
     for (const p of ["1990", '"objectivo"', '"directo"', '"você"', '"tu"', "citações"]) expect(texto).toContain(p);
   });
 
-  it("pagamento na entrega ativo: o Revisor recebe-o como condição confirmada", () => {
+  it("pagamento na entrega ativo: o Revisor recebe-o e dizê-lo não é motivo de reprovação", () => {
     const i = revisor(true);
     expect(dados(i.mensagem)).toMatchObject({ oferta: { pagamentoNaEntrega: true } });
     expect(i.sistema).toContain("não é motivo de reprovação");
@@ -115,5 +115,78 @@ describe("1B7.7 — grafia de Angola e pagamento na entrega", () => {
   it("o Copywriter só promete pagamento na entrega quando a oferta o tem", () => {
     const i = instrucoesCopywriter(entradaCopywriter());
     expect(i.sistema).toContain('Só prometas pagamento na entrega se "pagamentoNaEntrega" for verdadeiro');
+  });
+});
+
+describe("MVP-1C-D26 — o pagamento na entrega marcado não é prova", () => {
+  function revisor(pagamentoNaEntrega: boolean | undefined) {
+    const e = entradaCopywriter();
+    return instrucoesRevisor({
+      conteudo: conteudoMaximo(),
+      produto: e.produto,
+      // `undefined` não é possível pelos tipos: simula um valor desconhecido que chegasse aqui.
+      oferta: { ...e.oferta, pagamentoNaEntrega: pagamentoNaEntrega as boolean },
+      marca: e.marca,
+      contexto: CONTEXTO_PADRAO
+    });
+  }
+  const linhas = (sistema: string) => sistema.split("\n");
+  const linhasPagamento = (sistema: string) => linhas(sistema).filter((l) => l.startsWith("- promessa de pagamento"));
+  const AFIRMA_CONFIRMACAO = /(está|foi|é|são)\s+(confirmad|verificad|comprovad|garantid)/i;
+  const LOGISTICA = /cobertura|todo o país|todas as (zonas|províncias)|gratuit|grátis|rápid|prazo/i;
+
+  it("marcado: distingue o que está marcado de confirmação e de informação verificada", () => {
+    const [linha, ...outras] = linhasPagamento(revisor(true).sistema);
+    expect(outras).toEqual([]);
+    expect(linha).toContain("está marcado nesta oferta");
+    expect(linha).toContain("pode vir de uma predefinição");
+    expect(linha).toContain("não é uma confirmação comercial nem informação verificada");
+    expect(linha).not.toMatch(AFIRMA_CONFIRMACAO);
+  });
+
+  it("não marcado: não vira afirmação de disponibilidade", () => {
+    const [linha, ...outras] = linhasPagamento(revisor(false).sistema);
+    expect(outras).toEqual([]);
+    expect(linha).toContain("esta oferta não tem pagamento na entrega");
+    expect(linha).not.toContain("está marcado");
+    expect(linha).not.toMatch(AFIRMA_CONFIRMACAO);
+  });
+
+  it("valor desconhecido: não é apresentado como marcado nem confirmado", () => {
+    const i = revisor(undefined);
+    expect(i.sistema).not.toContain("está marcado nesta oferta");
+    expect(i.sistema).not.toMatch(AFIRMA_CONFIRMACAO);
+    expect(dados(i.mensagem)).not.toMatchObject({ oferta: { pagamentoNaEntrega: true } });
+  });
+
+  it("não deduz cobertura, gratuitidade, rapidez nem prazo: só os menciona para o proibir", () => {
+    const [linha] = linhasPagamento(revisor(true).sistema);
+    const [antes, proibicao, ...resto] = linha.split("Dessa marca não deduzas ");
+    expect(resto).toEqual([]);
+    expect(antes).not.toMatch(LOGISTICA);
+    for (const p of ["cobertura de zonas ou do país", "entrega gratuita", "entrega rápida", "prazo garantido"]) {
+      expect(proibicao).toContain(p);
+    }
+    for (const valor of [true, false]) {
+      const restantes = linhas(revisor(valor).sistema).filter((l) => !l.startsWith("- promessa de pagamento"));
+      expect(restantes.join("\n")).not.toMatch(LOGISTICA);
+    }
+  });
+
+  it("o resto do contexto do Revisor não depende do pagamento na entrega", () => {
+    const sim = revisor(true);
+    const nao = revisor(false);
+    const semPagamento = (s: string) => linhas(s).filter((l) => !l.startsWith("- promessa de pagamento"));
+    expect(semPagamento(sim.sistema)).toEqual(semPagamento(nao.sistema));
+    expect(linhas(sim.sistema)).toHaveLength(linhas(nao.sistema).length);
+
+    const { oferta: ofertaSim, ...restoSim } = dados(sim.mensagem);
+    const { oferta: ofertaNao, ...restoNao } = dados(nao.mensagem);
+    expect(Object.keys(restoSim)).toEqual(["produto", "tomDaMarca", "textos"]);
+    expect(restoSim).toEqual(restoNao);
+    expect(Object.keys(ofertaSim as object)).toEqual([
+      "promessa", "bonus", "garantia", "precoTotal", "quantidade", "pagamentoNaEntrega"
+    ]);
+    expect({ ...(ofertaSim as object), pagamentoNaEntrega: false }).toEqual(ofertaNao);
   });
 });
