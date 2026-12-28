@@ -277,4 +277,264 @@ select prototipo_testes.igual('C03 só conta a que ficou: +1', prototipo_testes.
 select public.dblink_disconnect('a');
 select public.dblink_disconnect('b');
 
+-- ===========================================================================
+-- MVP-1C-D40: contador do produto
+-- ===========================================================================
+truncate prototipo.produtos;
+
+create function prototipo_testes.revisao_produto(p_id text) returns bigint language sql as
+$$ select revisao_material from prototipo.produtos where id = p_id $$;
+
+create function prototipo_testes.criar_produto(p_id text) returns void language sql as $$
+  insert into prototipo.produtos (id, user_id, nome, tipo, publico_alvo, promessa_principal, preco_venda, custo_produto,
+                                  custo_entrega, taxa_entrega_efetiva, nicho, avaliacao)
+  values (p_id, '00000000-0000-0000-0000-000000000001', 'Produto fictício', 'fisico', 'Público', 'Promessa A', 15000, 4000,
+          1500, 70, 'casa', '{"procura": 3, "dor": 4}');
+$$;
+
+-- Aplica cada alteração em separado e exige sempre a mesma soma.
+create function prototipo_testes.somar(p_teste text, p_id text, p_soma bigint, p_alteracoes text[]) returns void
+language plpgsql as $$
+declare
+  v_alteracao text;
+  v_antes bigint;
+  v_linhas integer;
+begin
+  foreach v_alteracao in array p_alteracoes loop
+    v_antes := prototipo_testes.revisao_produto(p_id);
+    execute format('update prototipo.produtos set %s where id = %L and (%s) is distinct from (%s)', v_alteracao, p_id,
+                   split_part(v_alteracao, ' = ', 1), split_part(v_alteracao, ' = ', 2));
+    get diagnostics v_linhas = row_count;
+    -- Se o valor já fosse esse, o teste não provava nada.
+    if v_linhas <> 1 then raise exception 'FALHOU %: "%" não alterou nada', p_teste, v_alteracao; end if;
+    perform prototipo_testes.igual(p_teste || ' ' || v_alteracao || ': +' || p_soma,
+      prototipo_testes.revisao_produto(p_id), v_antes + p_soma);
+  end loop;
+end;
+$$;
+
+set session authorization prototipo_app;
+
+select prototipo_testes.criar_produto('p1');
+select prototipo_testes.igual('P01 criar produto: contador começa em 1', prototipo_testes.revisao_produto('p1'), 1::bigint);
+
+select prototipo_testes.somar('P02', 'p1', 1, array[
+  $q$nome = 'Outro nome'$q$, $q$tipo = 'suplemento'$q$, $q$publico_alvo = 'Outro público'$q$,
+  $q$promessa_principal = 'Outra promessa'$q$, $q$provas = 'Prova'$q$, $q$restricoes = 'Restrição'$q$, $q$preco_venda = 16000$q$]);
+select prototipo_testes.igual('P02 sete campos: de 1 a 8', prototipo_testes.revisao_produto('p1'), 8::bigint);
+
+update prototipo.produtos set preco_venda = 16000.00, nome = nome, provas = provas, avaliacao = '{"dor": 4, "procura": 3}' where id = 'p1';
+select prototipo_testes.igual('P03 guardar sem mudanças: igual', prototipo_testes.revisao_produto('p1'), 8::bigint);
+
+select prototipo_testes.somar('P04', 'p1', 0, array[$q$estado = 'em_teste'$q$, $q$estado = 'aprovado'$q$]);
+select prototipo_testes.somar('P05', 'p1', 0, array[$q$nicho = 'saúde'$q$]);
+select prototipo_testes.somar('P06', 'p1', 0, array[$q$avaliacao = '{"procura": 5}'::jsonb$q$]);
+select prototipo_testes.somar('P07', 'p1', 0, array[
+  $q$custo_produto = 5000$q$, $q$custo_entrega = 2000$q$, $q$taxa_entrega_efetiva = 60$q$, $q$comissao_percent = 40$q$]);
+
+select prototipo_testes.criar_produto('p2');
+update prototipo.produtos set promessa_principal = 'Promessa B' where id = 'p2';
+update prototipo.produtos set promessa_principal = 'Promessa A' where id = 'p2';
+select prototipo_testes.igual('P08 A → B → A: +2', prototipo_testes.revisao_produto('p2'), 3::bigint);
+select prototipo_testes.igual('P08 o conteúdo voltou mesmo a A',
+  (select promessa_principal from prototipo.produtos where id = 'p2'), 'Promessa A'::text);
+
+select prototipo_testes.recusa('P09 reduzir o contador',
+  $$update prototipo.produtos set revisao_material = 1 where id = 'p2'$$, '42501');
+select prototipo_testes.recusa('P09 aumentar o contador',
+  $$update prototipo.produtos set revisao_material = revisao_material + 1 where id = 'p2'$$, '42501');
+select prototipo_testes.recusa('P09 aumentar junto com uma alteração material',
+  $$update prototipo.produtos set preco_venda = 1, revisao_material = 99 where id = 'p2'$$, '42501');
+select prototipo_testes.recusa('P09 desligar o trigger',
+  'alter table prototipo.produtos disable trigger zz_controlar_revisao_produto', '42501');
+select prototipo_testes.recusa('P09 apagar o trigger',
+  'drop trigger zz_controlar_revisao_produto on prototipo.produtos', '42501');
+select prototipo_testes.recusa('P09 trocar o trigger',
+  $$create or replace trigger zz_controlar_revisao_produto before update on prototipo.produtos
+    for each row execute function prototipo.definir_atualizado_em()$$, '42501');
+select prototipo_testes.recusa('P09 substituir a função do contador',
+  $$create or replace function prototipo.controlar_revisao_produto() returns trigger language plpgsql as 'begin return new; end'$$, '42501');
+select prototipo_testes.recusa('P09 substituir a função de comparação',
+  $$create or replace function prototipo.produto_mudou_materialmente(antigo prototipo.produtos, novo prototipo.produtos)
+    returns boolean language sql as 'select false'$$, '42501');
+select prototipo_testes.recusa('P09 executar a função do contador', 'select prototipo.controlar_revisao_produto()', '42501');
+select prototipo_testes.recusa('P09 assumir o papel do dono', 'set role prototipo_dono', '42501');
+select prototipo_testes.igual('P09 contador intacto', prototipo_testes.revisao_produto('p2'), 3::bigint);
+insert into prototipo.produtos (id, user_id, nome, tipo, publico_alvo, promessa_principal, preco_venda, comissao_percent, nicho, avaliacao, revisao_material)
+values ('p3', '00000000-0000-0000-0000-000000000001', 'N', 'infoproduto', 'P', 'P', 1000, 50, 'n', '{}', 999);
+select prototipo_testes.igual('P09 INSERT com contador falso: ignorado', prototipo_testes.revisao_produto('p3'), 1::bigint);
+
+begin;
+update prototipo.produtos set preco_venda = 14000 where id = 'p2';
+select prototipo_testes.igual('P10 dentro da transação: +1', prototipo_testes.revisao_produto('p2'), 4::bigint);
+rollback;
+select prototipo_testes.igual('P10 depois do rollback: igual', prototipo_testes.revisao_produto('p2'), 3::bigint);
+select prototipo_testes.recusa('P10 gravação inválida',
+  $$update prototipo.produtos set preco_venda = -1 where id = 'p2'$$, '23514');
+select prototipo_testes.igual('P10 depois da falha: igual', prototipo_testes.revisao_produto('p2'), 3::bigint);
+
+select prototipo_testes.igual('P11 todas as colunas estão classificadas (7 materiais + 13 não materiais)',
+  (select array_agg(attname::text order by attname::text) from pg_attribute
+    where attrelid = 'prototipo.produtos'::regclass and attnum > 0 and not attisdropped),
+  (select array_agg(c order by c) from unnest(array[
+    'nome', 'tipo', 'publico_alvo', 'promessa_principal', 'provas', 'restricoes', 'preco_venda',
+    'custo_produto', 'custo_entrega', 'comissao_percent', 'taxa_entrega_efetiva', 'nicho', 'link_fonte', 'estado', 'avaliacao',
+    'id', 'user_id', 'criado_em', 'atualizado_em', 'revisao_material']) c));
+select prototipo_testes.somar('P11', 'p1', 0, array[$q$link_fonte = 'fonte'$q$]);
+reset session authorization;
+
+-- ---------------------------------------------------------------------------
+-- I: independência dos dois contadores, com a ligação oferta → produto que existe no projeto
+-- ---------------------------------------------------------------------------
+truncate prototipo.ofertas, prototipo.produtos;
+alter table prototipo.ofertas add constraint ensaio_produto_fk
+  foreign key (produto_id) references prototipo.produtos (id) on delete cascade;
+
+-- Par de revisões guardado num dado momento. É só um apoio de teste, não um desenho para os atos.
+create table prototipo_testes.pares (nome text primary key, produto_id text, revisao_produto bigint, revisao_oferta bigint);
+
+create function prototipo_testes.guardar_par(p_nome text) returns void language sql as $$
+  insert into prototipo_testes.pares
+  select p_nome, p.id, p.revisao_material, o.revisao_material
+    from prototipo.ofertas o join prototipo.produtos p on p.id = o.produto_id where o.id = 'i1';
+$$;
+
+-- Compara o par guardado com os valores atuais e diz o que mudou.
+create function prototipo_testes.o_que_mudou(p_nome text) returns text language sql as $$
+  select case
+           when a.produto_id <> o.produto_id then 'produto trocado'
+           when a.revisao_produto <> p.revisao_material and a.revisao_oferta <> o.revisao_material then 'ambos'
+           when a.revisao_produto <> p.revisao_material then 'produto'
+           when a.revisao_oferta <> o.revisao_material then 'oferta'
+           else 'nada'
+         end
+    from prototipo_testes.pares a, prototipo.ofertas o join prototipo.produtos p on p.id = o.produto_id
+   where a.nome = p_nome and o.id = 'i1';
+$$;
+
+create function prototipo_testes.par() returns text language sql as $$
+  select format('produto %s, oferta %s', p.revisao_material, o.revisao_material)
+    from prototipo.ofertas o join prototipo.produtos p on p.id = o.produto_id where o.id = 'i1';
+$$;
+grant select, insert on prototipo_testes.pares to prototipo_app;
+
+set session authorization prototipo_app;
+select prototipo_testes.criar_produto('produto-1');
+select prototipo_testes.criar('i1');
+select prototipo_testes.igual('I00 início', prototipo_testes.par(), 'produto 1, oferta 1'::text);
+
+select prototipo_testes.guardar_par('antes de I01');
+update prototipo.produtos set preco_venda = 17000 where id = 'produto-1';
+select prototipo_testes.igual('I01 mudar o produto: só o produto +1', prototipo_testes.par(), 'produto 2, oferta 1'::text);
+
+select prototipo_testes.guardar_par('antes de I02');
+update prototipo.ofertas set preco_oferta = 11000 where id = 'i1';
+select prototipo_testes.igual('I02 mudar a oferta: só a oferta +1', prototipo_testes.par(), 'produto 2, oferta 2'::text);
+
+select prototipo_testes.guardar_par('antes de I03');
+begin;
+update prototipo.produtos set promessa_principal = 'Promessa B' where id = 'produto-1';
+update prototipo.ofertas set promessa = 'Promessa B' where id = 'i1';
+commit;
+select prototipo_testes.igual('I03 mudar ambos: cada um +1', prototipo_testes.par(), 'produto 3, oferta 3'::text);
+
+select prototipo_testes.guardar_par('antes de I04');
+update prototipo.produtos set nome = nome, preco_venda = preco_venda where id = 'produto-1';
+select prototipo_testes.igual('I04 guardar o produto sem mudanças: igual', prototipo_testes.par(), 'produto 3, oferta 3'::text);
+select prototipo_testes.igual('I05 depois de I04, o par diz', prototipo_testes.o_que_mudou('antes de I04'), 'nada'::text);
+
+update prototipo.produtos set promessa_principal = 'Promessa C' where id = 'produto-1';
+update prototipo.produtos set promessa_principal = 'Promessa B' where id = 'produto-1';
+select prototipo_testes.igual('I05 A → B → A no produto, o par diz', prototipo_testes.o_que_mudou('antes de I04'), 'produto'::text);
+select prototipo_testes.guardar_par('antes de mudar só a oferta');
+update prototipo.ofertas set garantia = '7 dias' where id = 'i1';
+select prototipo_testes.igual('I05 só a oferta, o par diz', prototipo_testes.o_que_mudou('antes de mudar só a oferta'), 'oferta'::text);
+select prototipo_testes.igual('I05 produto e oferta, o par diz', prototipo_testes.o_que_mudou('antes de I03'), 'ambos'::text);
+
+-- Trocar o produto por outro com a mesma revisão: conta como alteração da oferta.
+select prototipo_testes.criar_produto('produto-2');
+update prototipo.produtos set preco_venda = preco_venda + 1 where id = 'produto-2';
+update prototipo.produtos set preco_venda = preco_venda + 1 where id = 'produto-2';
+update prototipo.produtos set preco_venda = preco_venda + 1 where id = 'produto-2';
+update prototipo.produtos set preco_venda = preco_venda + 1 where id = 'produto-2';
+select prototipo_testes.guardar_par('antes da troca');
+select prototipo_testes.igual('I05 os dois produtos têm a mesma revisão',
+  prototipo_testes.revisao_produto('produto-2'), prototipo_testes.revisao_produto('produto-1'));
+update prototipo.ofertas set produto_id = 'produto-2' where id = 'i1';
+select prototipo_testes.igual('I05 trocar de produto aumenta a oferta', prototipo_testes.par(), 'produto 5, oferta 5'::text);
+select prototipo_testes.igual('I05 a troca é reconhecida', prototipo_testes.o_que_mudou('antes da troca'), 'produto trocado'::text);
+
+-- LIMITAÇÃO, como L01 na oferta
+delete from prototipo.produtos where id = 'produto-1';
+select prototipo_testes.criar_produto('produto-1');
+select prototipo_testes.igual('L03 LIMITAÇÃO: apagar e recriar o produto com o mesmo id volta a 1',
+  prototipo_testes.revisao_produto('produto-1'), 1::bigint);
+reset session authorization;
+
+-- ---------------------------------------------------------------------------
+-- CP: concorrência no produto
+-- ---------------------------------------------------------------------------
+-- Como `disputar`, mas no produto 'cp1'.
+create function prototipo_testes.disputar_produto(p_teste text, p_isolamento text, p_fim text, p_segunda text) returns text
+language plpgsql as $$
+declare
+  v_pid integer;
+  v_resultado text;
+begin
+  select pid into v_pid from public.dblink('b', 'select pg_backend_pid()') as t(pid integer);
+  perform public.dblink_exec('a', 'begin');
+  perform public.dblink_exec('b', 'begin isolation level ' || p_isolamento);
+  perform * from public.dblink('b', $q$select revisao_material from prototipo.produtos where id = 'cp1'$q$) as t(r bigint);
+  perform public.dblink_exec('a', $q$update prototipo.produtos set preco_venda = preco_venda + 1 where id = 'cp1'$q$);
+  perform public.dblink_send_query('b', p_segunda);
+  perform prototipo_testes.igual(p_teste || ': a segunda gravação espera pela primeira',
+    prototipo_testes.esperar_bloqueio(v_pid), true);
+  perform public.dblink_exec('a', p_fim);
+  begin
+    select r into v_resultado from public.dblink_get_result('b') as t(r text);
+  exception when others then
+    v_resultado := sqlstate;
+  end;
+  perform * from public.dblink_get_result('b', false) as t(r text);
+  perform public.dblink_exec('b', case when v_resultado = 'UPDATE 1' then 'commit' else 'rollback' end);
+  return v_resultado;
+end;
+$$;
+
+select prototipo_testes.criar_produto('cp1');
+select prototipo_testes.ligar('a');
+select prototipo_testes.ligar('b');
+
+select prototipo_testes.igual('CP01 campos diferentes: as duas gravações são aceites',
+  prototipo_testes.disputar_produto('CP01', 'read committed', 'commit',
+    $$update prototipo.produtos set nome = 'Nome concorrente' where id = 'cp1'$$), 'UPDATE 1'::text);
+select prototipo_testes.igual('CP01 duas alterações concorrentes: +2', prototipo_testes.revisao_produto('cp1'), 3::bigint);
+select prototipo_testes.igual('CP01 as duas alterações ficaram gravadas',
+  (select preco_venda::text || ' ' || nome from prototipo.produtos where id = 'cp1'), '15001.00 Nome concorrente'::text);
+
+select prototipo_testes.igual('CP02 a primeira faz rollback: a segunda é aceite',
+  prototipo_testes.disputar_produto('CP02', 'read committed', 'rollback',
+    $$update prototipo.produtos set provas = 'Prova' where id = 'cp1'$$), 'UPDATE 1'::text);
+select prototipo_testes.igual('CP02 só conta a que ficou: +1', prototipo_testes.revisao_produto('cp1'), 4::bigint);
+
+select prototipo_testes.igual('CP03 repeatable read: a segunda falha com erro explícito',
+  prototipo_testes.disputar_produto('CP03', 'repeatable read', 'commit',
+    $$update prototipo.produtos set provas = 'Outra' where id = 'cp1'$$), '40001'::text);
+select prototipo_testes.igual('CP03 só conta a que ficou: +1', prototipo_testes.revisao_produto('cp1'), 5::bigint);
+
+-- Editar a oferta enquanto o produto dela está a ser editado: não esperam uma pela outra.
+select public.dblink_exec('a', 'begin');
+select public.dblink_exec('a', $$update prototipo.produtos set nome = 'Em edição' where id = 'produto-2'$$);
+select public.dblink_exec('b', $$set lock_timeout = '2s'$$);
+select prototipo_testes.igual('CP04 editar a oferta com o produto em edição: aceite sem esperar',
+  public.dblink_exec('b', $$update prototipo.ofertas set preco_oferta = preco_oferta + 1 where id = 'i1'$$), 'UPDATE 1'::text);
+select public.dblink_exec('a', 'commit');
+select prototipo_testes.igual('CP04 cada contador +1', prototipo_testes.par(), 'produto 6, oferta 6'::text);
+
+select public.dblink_disconnect('a');
+select public.dblink_disconnect('b');
+
+-- Repõe a tabela como contador.sql a criou, para se poder repetir.
+alter table prototipo.ofertas drop constraint ensaio_produto_fk;
+
 \echo TODOS OS TESTES PASSARAM

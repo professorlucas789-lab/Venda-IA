@@ -160,4 +160,106 @@ grant select, insert, update, delete on prototipo.ofertas to prototipo_app;
 -- O trigger corre com o papel de quem grava, que precisa de poder comparar. A função só devolve sim ou não.
 grant execute on function prototipo.oferta_mudou_materialmente(prototipo.ofertas, prototipo.ofertas) to prototipo_app;
 
+-- ===========================================================================
+-- 6. Produto (MVP-1C-D40): contador próprio, independente do da oferta
+-- ===========================================================================
+-- Mudar o produto não mexe no contador das ofertas dele, e vice-versa. Quem precisar de saber se algo
+-- mudou compara o par (revisão do produto, revisão da oferta).
+
+reset role;
+set local role prototipo_dono;
+
+-- As mesmas colunas de `public.produtos`, sem ligação a contas. `ofertas.produto_id` não tem aqui chave
+-- estrangeira, para o protótipo da oferta ficar igual; testes.sql cria-a nos ensaios I01 a I05.
+create table prototipo.produtos (
+  id text primary key,
+  user_id uuid not null,
+
+  -- Campos materiais (15.1, com a lista da 14.1)
+  nome text not null,
+  tipo text not null check (tipo in ('fisico', 'suplemento', 'infoproduto')),
+  publico_alvo text not null,
+  promessa_principal text not null,
+  provas text,
+  restricoes text,
+  preco_venda numeric(14, 2) not null check (preco_venda > 0),
+
+  -- Não materiais, mas verificados à parte: a margem é recalculada ao aprovar e ao gerar (14.1)
+  custo_produto numeric(14, 2) check (custo_produto >= 0),
+  custo_entrega numeric(14, 2) check (custo_entrega >= 0),
+  comissao_percent numeric(5, 2) check (comissao_percent > 0 and comissao_percent <= 100),
+  taxa_entrega_efetiva numeric(5, 2) check (taxa_entrega_efetiva > 0 and taxa_entrega_efetiva <= 100),
+
+  -- Campos operacionais
+  nicho text not null,
+  link_fonte text,
+  estado text not null default 'ideia'
+    check (estado in ('ideia', 'em_analise', 'aprovado', 'em_teste', 'escalar', 'descartado')),
+  avaliacao jsonb not null check (jsonb_typeof(avaliacao) = 'object'),
+  criado_em timestamptz not null default now(),
+  atualizado_em timestamptz not null default now(),
+
+  -- Controlado pela base. O valor inicial não tem significado comercial: não é uma aprovação.
+  revisao_material bigint not null default 1 check (revisao_material >= 1),
+
+  constraint campos_por_tipo check (
+    (tipo = 'infoproduto' and comissao_percent is not null)
+    or (tipo in ('fisico', 'suplemento')
+        and custo_produto is not null and custo_entrega is not null and taxa_entrega_efetiva is not null)
+  )
+);
+
+-- Uma coluna nova tem de ser classificada aqui ou em testes.sql (P11 falha se não for).
+create function prototipo.produto_mudou_materialmente(antigo prototipo.produtos, novo prototipo.produtos)
+returns boolean
+language sql
+immutable
+security invoker
+set search_path = ''
+as $$
+  select (antigo.nome, antigo.tipo, antigo.publico_alvo, antigo.promessa_principal,
+          antigo.provas, antigo.restricoes, antigo.preco_venda)
+         is distinct from
+         (novo.nome, novo.tipo, novo.publico_alvo, novo.promessa_principal,
+          novo.provas, novo.restricoes, novo.preco_venda);
+$$;
+
+-- As mesmas regras do contador da oferta (secção 4).
+create function prototipo.controlar_revisao_produto()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if tg_op = 'INSERT' then
+    new.revisao_material := 1;
+    return new;
+  end if;
+
+  if new.revisao_material is distinct from old.revisao_material then
+    raise exception 'campo_protegido: a revisão material só é alterada pela base' using errcode = '42501';
+  end if;
+
+  if prototipo.produto_mudou_materialmente(old, new) then
+    new.revisao_material := old.revisao_material + 1;
+  end if;
+  return new;
+end;
+$$;
+
+create trigger definir_atualizado_em
+  before update on prototipo.produtos
+  for each row execute function prototipo.definir_atualizado_em();
+
+create trigger zz_controlar_revisao_produto
+  before insert or update on prototipo.produtos
+  for each row execute function prototipo.controlar_revisao_produto();
+
+-- Permissões iguais às da oferta (secção 5): escrita na tabela inteira, de propósito.
+revoke all on function prototipo.produto_mudou_materialmente(prototipo.produtos, prototipo.produtos) from public;
+revoke all on function prototipo.controlar_revisao_produto() from public;
+grant select, insert, update, delete on prototipo.produtos to prototipo_app;
+grant execute on function prototipo.produto_mudou_materialmente(prototipo.produtos, prototipo.produtos) to prototipo_app;
+
 commit;
