@@ -1616,3 +1616,331 @@ Fora de T2, a encaminhar: tipo "serviço" em `produtos` e entrega paga pelo clie
 | Migrações 1 e 2 | **NÃO AUTORIZADAS** |
 
 O roteiro, os departamentos, os agentes e o VendaFlow Brain não mudam.
+
+---
+
+## 19. Proposta de deliberação T2.1 a T2.9
+
+**Estado: PROPOSTA — AGUARDA APROVAÇÃO FORMAL DO PROPRIETÁRIO.** Consolidação documental (MVP-1C-D20), a partir da secção 18. Nada foi implementado: sem código, SQL, migrações ou chamadas pagas. **As nove decisões continuam PENDENTES.**
+
+> **Leitura do documento:** as secções 1 a 18 ficam intactas. Onde esta secção ajusta uma recomendação da 18, o ajuste está assinalado em 19.2. Nenhuma das duas está aprovada.
+
+### 19.1 Resumo
+
+| # | Decisão | Solução recomendada | Depende de | Estado |
+|---|---|---|---|---|
+| T2.1 | Forma de representar | Contrato estruturado, com campos opcionais | — | PENDENTE |
+| T2.2 | Onde fica | Na oferta | T2.1 | PENDENTE |
+| T2.3 | Como se guarda | JSON com versão, validado na base **e** no servidor | T2.1 e T2.2 | PENDENTE |
+| T2.4 | Zonas | Uma linha por zona, sem cobertura nacional presumida | T2.1 | PENDENTE |
+| T2.5 | COD (pagamento na entrega) por zona | Configurável por zona, com três estados | T2.4 | PENDENTE |
+| T2.6 | COD ausente | Conta como "não informado", nunca como "sim" | Pode avançar sem as outras | PENDENTE |
+| T2.7 | Aprovar sem condições | Permitir, se não houver promessas; aviso nos produtos físicos | T2.1 | PENDENTE |
+| T2.8 | Promessas automáticas | Remover dos textos fixos e impedir nos gerados | Alteração autorizada à MVP-1A | PENDENTE |
+| T2.9 | Migração 1 | Incluir as colunas, vazias | T2.1 a T2.6 aprovadas | PENDENTE |
+
+### 19.2 O que muda em relação à secção 18
+
+| Ponto | Secção 18 | Agora | Porquê |
+|---|---|---|---|
+| Validação na base | "Mínima" (18.11) | **Estrutural**: versão, campos permitidos, listas e limites | Produtos e ofertas são gravados **diretamente do navegador** (`use-produtos.ts:259`). Nessa gravação não há servidor pelo meio: a base é a única barreira |
+| Fonte do COD | `pagamentoNaEntrega` como fonte única (18.6) | O contrato, **quando existir**; o campo atual, enquanto não existir | Um sim/não não representa zonas diferentes nem "não informado" |
+| COD por omissão | Só na importação (18.1) | Também no **formulário** (`formulario-oferta.tsx:53`, abre marcado) e no valor por omissão da base (migração `20261213090000`) | O vendedor pode declarar COD sem dar por isso |
+
+### 19.3 T2.1: contrato estruturado com campos opcionais
+
+| | |
+|---|---|
+| **Problema** | O anúncio promete entrega sem um dado que o sustente |
+| **Alternativas** | a) texto livre · b) um campo único · c) contrato com campos opcionais e texto complementar |
+| **Recomendação** | **c**, só com o contrato mínimo abaixo |
+| **Evidência** | 13 de 14 frases sobre entrega passam na camada 1 do Revisor (18.2, amostra exploratória) |
+| **MVP-1B** | Mais dados nas instruções. As versões e as decisões não mudam |
+| **Migração 1** | Uma coluna opcional para o contrato |
+| **Risco residual** | O vendedor pode não preencher, ou declarar o que não cumpre |
+| **Estado** | **PENDENTE** |
+
+**Contrato mínimo:**
+
+| Nível | Campo | Obrigatório? |
+|---|---|---|
+| Contrato | Versão do contrato | Sim, posta pelo sistema |
+| Contrato | Tipo de disponibilização: entrega física, levantamento, acesso digital, prestação de serviço ou não informado | Não |
+| Contrato | Condições especiais: texto curto, visível ao cliente | Não |
+| Linha | Zona: um nome, "todo o país" ou não informada | Não |
+| Linha | Prazo: não informado, não aplicável, a combinar, imediato ou intervalo com unidade; estimado ou garantido | Não |
+| Linha | Custo para o cliente: não informado, não aplicável, a combinar, gratuito ou valor maior que zero | Não |
+| Linha | COD: sim, não ou não informado | Não |
+
+Fora do contrato: modalidade logística (adiada), notas internas (coluna própria), fonte (no ato de revisão), confirmação (calculada a partir do ato) e moeda (a do contexto).
+
+### 19.4 T2.2: condições na oferta
+
+| | |
+|---|---|
+| **Problema** | Falta decidir a quem pertencem as condições |
+| **Alternativas** | a) produto · b) oferta · c) perfil do vendedor, comum a tudo |
+| **Recomendação** | **b**. O formulário pode sugerir as da última oferta, **por confirmar** |
+| **Evidência** | O COD, a garantia e o preço já estão na oferta, e é a oferta que se aprova (D-1C-7) |
+| **MVP-1B** | O texto já nasce ligado à oferta: não há ligação nova |
+| **Migração 1** | `produtos` não muda |
+| **Risco residual** | Mudar de transportadora obriga a corrigir oferta a oferta. Com c, uma só alteração retiraria a aprovação a todas |
+| **Estado** | **PENDENTE** |
+
+### 19.5 T2.3: JSON com versão, validado na base e no servidor
+
+| | |
+|---|---|
+| **Problema** | Várias zonas por oferta não cabem bem em colunas soltas |
+| **Alternativas** | a) colunas · b) JSON com versão · c) tabela própria |
+| **Recomendação** | **b** |
+| **Evidência** | `objecoes` já é uma lista em JSON, com tipo e tamanho verificados pela base |
+| **MVP-1B** | O instantâneo guarda o contrato inteiro, com a versão |
+| **Migração 1** | Coluna, verificação estrutural e contador |
+| **Risco residual** | Um campo novo no contrato exige outra migração para a base o aceitar. É o preço de não aceitar campos desconhecidos |
+| **Estado** | **PENDENTE** |
+
+**Onde se valida:**
+
+| Camada | O que garante | Limite |
+|---|---|---|
+| Navegador | Mensagens claras ao preencher | Pode ser contornado |
+| **Base** | Versão conhecida, só campos e valores previstos, mínimo ≤ máximo, custo maior que zero, número de linhas e tamanho dos textos | Não avalia o sentido do texto |
+| **Servidor** | Volta a validar ao rever, aprovar e gerar, e compara os textos com os dados | Só atua nesses momentos |
+
+Ao ler, um contrato inválido aparece como "não informado", com aviso, e **a oferta continua visível**.
+
+**Contra a recomendação:** uma tabela própria teria verificações mais simples linha a linha. Exige, porém, RLS nova, gravação em duas tabelas e um contador que as abranja.
+
+### 19.6 T2.4: condições por zona
+
+| | |
+|---|---|
+| **Problema** | O prazo e o custo podem mudar com a zona, e hoje nada impede "todo o país" |
+| **Alternativas** | a) uma condição por oferta · b) uma linha por zona · c) lista oficial de províncias e municípios |
+| **Recomendação** | **b**, com texto curto e "todo o país" como escolha explícita |
+| **Evidência** | "Entregamos em todas as províncias" e "Envio para todo o país" passam nos dois conjuntos de regras (18.2) |
+| **MVP-1B** | O Copywriter tem de indicar a zona quando a condição não vale para todas |
+| **Migração 1** | Incluído na coluna |
+| **Risco residual** | "Luanda" e "Luanda cidade" contam como zonas diferentes |
+| **Estado** | **PENDENTE** |
+
+**Regras propostas:**
+1. Sem zona declarada, a cobertura é **não informada**. Não é nacional nem local.
+2. A mesma zona não pode aparecer duas vezes, depois de normalizar maiúsculas, acentos e espaços.
+3. "Todo o país" pode coexistir com zonas próprias: a zona específica prevalece.
+4. Uma promessa sem zona ("entrega grátis") só é aceite se for verdadeira em **todas** as linhas. Caso contrário, o texto tem de dizer a zona.
+
+A alternativa c dá comparações mais fiáveis, mas prende o contrato a Angola. Pode ser acrescentada como sugestão no formulário.
+
+### 19.7 T2.5: COD por zona
+
+| | |
+|---|---|
+| **Problema** | O campo atual é um sim/não para a oferta inteira |
+| **Alternativas** | a) manter um só valor · b) um valor por zona · c) um valor geral com exceções em texto |
+| **Recomendação** | **b**, com três estados. Quem opera igual em todo o lado preenche uma só linha |
+| **Evidência** | Campo único em `types/index.ts:101` e na migração `20261213090000` |
+| **MVP-1B** | O Copywriter e o Revisor recebem o COD por zona. "Pague só na entrega" sem zona só é aceite se for "sim" em todas |
+| **Migração 1** | Regra de coerência com a coluna atual |
+| **Risco residual** | A segmentação do anúncio pode chegar a zonas sem COD: a aplicação não a controla |
+| **Estado** | **PENDENTE** |
+
+**A cobertura real da operação está NÃO CONFIRMADA.** Esta proposta não afirma em que zonas há COD: só permite declará-lo. O proprietário tem de o indicar antes de preencher ofertas reais.
+
+**Convivência com `pagamento_na_entrega`:**
+
+| Situação | Quem manda | Valor da coluna atual |
+|---|---|---|
+| Oferta sem contrato | A coluna atual | Fica como está |
+| Contrato com COD "sim" em todas as linhas | O contrato | Verdadeiro |
+| Contrato com alguma linha "não" ou "não informado" | O contrato | **Falso**, por prudência: uma versão antiga da aplicação promete a menos, nunca a mais |
+
+A base calcula a coluna quando existe contrato, para não haver duas verdades. Limite: numa página antiga ainda aberta, mudar o COD de uma oferta com contrato não teria efeito.
+
+### 19.8 T2.6: COD ausente não significa "sim"
+
+| | |
+|---|---|
+| **Problema** | A falta do campo é lida como "sim" (`validacao-oferta.ts:101`). Num ficheiro mais recente, substitui um "não" já gravado |
+| **Alternativas** | a) manter · b) tratar como "não" · c) tratar como "não informado" |
+| **Recomendação** | **c**, na importação, no formulário e no valor por omissão da base |
+| **Evidência** | Ensaio local da 18.1; `formulario-oferta.tsx:53`; `mesclarRegistos` e `sincronizar` |
+| **MVP-1B** | "Não informado" tem o mesmo efeito prudente que "não": o texto não promete COD |
+| **Migração 1** | Retirar o "verdadeiro" por omissão. As linhas existentes não mudam |
+| **Risco residual** | Nas ofertas atuais não se distingue um "sim" escolhido de um "sim" por omissão |
+| **Estado** | **PENDENTE** |
+
+| Estado | Significado | O texto pode prometer COD? |
+|---|---|---|
+| **Verdadeiro** | O vendedor declarou que aceita | Sim, na zona declarada |
+| **Falso** | Declarou que não aceita | Não |
+| **Não informado** | Não declarou | Não, e a revisão pergunta |
+
+**Compatibilidade:**
+
+| Origem | Tratamento |
+|---|---|
+| Ofertas já gravadas | O valor mantém-se, assinalado como "por confirmar". A confirmação é feita na revisão |
+| Ficheiro antigo com o campo | O valor é respeitado, por confirmar |
+| Ficheiro sem o campo, oferta nova | Não informado |
+| Ficheiro sem o campo, oferta existente | **Mantém o valor da base** e diz-o no resumo da importação |
+| Abrir e gravar uma oferta antiga sem mexer na entrega | Não cria contrato nem muda o contador (H1) |
+
+Os ficheiros exportados pela aplicação trazem sempre o campo. O caso surge em ficheiros editados ou criados fora dela. **Não aceitar o campo vazio na coluna atual:** a versão publicada da aplicação leria esse vazio como "sim".
+
+### 19.9 T2.7: aprovar sem condições informadas
+
+| | |
+|---|---|
+| **Problema** | Exigir tudo bloqueia ofertas legítimas; não exigir nada deixa passar promessas |
+| **Alternativas** | a) exigir sempre · b) permitir se não houver promessas · c) permitir sem condições |
+| **Recomendação** | **b** |
+| **Evidência** | Digital, serviço e levantamento não têm transporte (18.4). As regras da 1C1 falham 5 das 14 frases |
+| **MVP-1B** | Gera textos sem falar de entrega |
+| **Migração 1** | Nenhum impacto próprio: a verificação é feita ao aprovar |
+| **Risco residual** | Uma promessa escrita de forma nova pode não ser detetada. Por isso a revisão mostra **todos** os campos (1C3.7) |
+| **Estado** | **PENDENTE** |
+
+| Caso | Guardar | Aprovar | Aviso |
+|---|---|---|---|
+| Físico, sem dados nem promessas | Sim | Sim | "Não indicou prazo, custo nem zona de entrega. Os textos não vão falar disso." |
+| Físico, COD não informado | Sim | Sim | "Não indicou se aceita pagamento na entrega. Os textos não o vão prometer." |
+| Com promessa sem dado | Sim | **Não**, até preencher ou retirar | Mostra a frase e o dado em falta |
+| Com promessa que contradiz o dado | Sim | **Não**, até corrigir | Mostra os dois valores |
+| Digital, serviço ou levantamento | Sim | Sim | **Nenhum** sobre transporte |
+
+Os avisos são de nível A (D-1C-8): informam e não pedem resposta. O tipo "serviço" não existe hoje em `produtos`; o contrato fica preparado, mas criá-lo é outra decisão.
+
+### 19.10 T2.8: remover promessas automáticas
+
+| | |
+|---|---|
+| **Problema** | O próprio sistema promete o que ninguém confirmou |
+| **Alternativas** | a) manter · b) manter com aviso "rascunho por confirmar" · c) remover quando não há dado |
+| **Recomendação** | **c**. Um aviso não retira a promessa do texto que se copia |
+| **Evidência** | `copy.ts:39` e `:40`; `ia/copy/simulado.ts:47` |
+| **MVP-1B** | Regra explícita no Copywriter e verificação no Revisor |
+| **Migração 1** | Nenhum |
+| **Risco residual** | Os textos já copiados ou aprovados não mudam |
+| **Estado** | **PENDENTE** |
+
+| Promessa | Existe hoje como texto fixo? | Tratamento proposto |
+|---|---|---|
+| Entrega rápida | **Sim**, em todos os físicos e suplementos | Remover. Com prazo declarado, escrever o prazo |
+| Acesso imediato | **Sim**, em todos os infoprodutos | Só com prazo "imediato" declarado |
+| Entrega gratuita | Não. A IA pode escrevê-la | Só com custo gratuito, na zona declarada |
+| Cobertura nacional | Não. A IA pode escrevê-la | Só com "todo o país" escolhido |
+| Prazo garantido | Não. A IA pode escrevê-lo | Só com prazo marcado como garantido |
+
+**Dependência da D-1C-11.** São perguntas diferentes: a D-1C-11 decide **quando** os textos imediatos aparecem; a T2.8 decide **o que** podem dizer. A T2.8 pode ser aprovada antes, mas as duas mexem nos mesmos textos e convém executá-las juntas. A 13.10 já nota que "como hoje" deixou de ser compatível com a salvaguarda 3.
+
+**Contrato a alterar:** a MVP-1A (secção 7, n.º 8, e T10) mantém estes textos e os seus testes sem alterações. `copy.test.ts:50` exige "Acesso imediato". Sem autorização para alterar esse contrato, a T2.8 não pode ser executada. "Respondemos rápido" não é entrega: fica com a D-1C-11.
+
+### 19.11 T2.9: inclusão na migração 1
+
+| | |
+|---|---|
+| **Problema** | O contador e o instantâneo nascem na migração 1. Sem T2, teriam de ser alterados depois |
+| **Alternativas** | a) incluir na migração 1 · b) migração aditiva própria, depois · c) migração própria, antes |
+| **Recomendação** | **a**, se T2.1 a T2.6 forem aprovadas antes do desenho. Caso contrário, **b** |
+| **Evidência** | Âmbito material (15.1), sequência A a D (secção 17) |
+| **MVP-1B** | Nenhum enquanto as colunas estiverem vazias |
+| **Migração 1** | Mais objetos para testar: ver 19.14 |
+| **Risco residual** | Uma migração maior é mais difícil de rever e de desfazer |
+| **Estado** | **PENDENTE** |
+
+### 19.12 Invariantes propostos
+
+| # | Invariante | Cumprido hoje? |
+|---|---|---|
+| E1 | Nenhuma promessa logística é confirmada por omissão | **Não**: o COD vem marcado e "Entrega rápida" é fixa |
+| E2 | COD não significa entrega rápida | **Não**: `copy.ts:40` junta as duas na mesma frase |
+| E3 | COD não significa entrega gratuita | Sim nos textos fixos; a IA não tem regra |
+| E4 | O custo do vendedor e o custo do cliente são informações distintas | Em parte: só existe o do vendedor |
+| E5 | Não informado não equivale a custo zero | Não se aplica ainda: não há campo |
+| E6 | Uma alteração material invalida a aprovação comercial | Ainda não: H1 está aprovada, por implementar |
+| E7 | Importar nunca aprova ofertas | Sim: hoje não existe aprovação de ofertas. A manter |
+| E8 | O Revisor usa os mesmos dados comerciais do Copywriter | **Não**: ver abaixo |
+
+**Sobre E8.** O Copywriter recebe da oferta as objeções, a headline, o nome e o ângulo, e do produto o público e o nicho. O Revisor não recebe nenhum destes. Para cumprir E8, os dois devem ler **o mesmo instantâneo da oferta aprovada**. Mudar o que o Revisor recebe depende também da D-1C-12 e altera a MVP-1A.
+
+### 19.13 Dependências
+
+| Dependência | Relação com T2 | Bloqueia? |
+|---|---|---|
+| D-1C-11 | Partilha os textos com a T2.8 | Não a decisão; convém executar em conjunto |
+| D-1C-12 | E8 e as verificações novas do Revisor | Sim, na parte do Revisor |
+| H1 e H1.1 | O contrato entra no contador; a quarta condição da H1.1 passa a verificar a entrega | Não |
+| T1 e T1.1 | O instantâneo guarda o contrato. As condições AB-1 a AB-10 não mudam | Não |
+| T1.2 | As condições dentro do ato seguem a regra que vier a ser decidida para contas excluídas | Não a T2; T1.2 continua a condicionar a Etapa C |
+| MVP-1A | Camada 1 do Revisor, textos por modelos e T10 | **Sim**, para T2.8 e Revisor: exige alteração autorizada |
+| MVP-1B | Instruções e reserva de custo; versões e decisões iguais | Não |
+| Importação e exportação | Nova versão do formato. Uma aplicação antiga ignora o contrato sem avisar | Não, com T2.6 |
+| Versões comerciais | Só contam as alterações materiais da 18.8 | Não |
+| Revisor determinístico | Ganha a verificação de entrega. O custo de entrega só é aceite em frases sobre entrega | Depende da MVP-1A |
+| Revisor com IA | Recebe as condições. Pode reprovar o que as regras não apanham | A validade do parecer é a T5 |
+| Impacto financeiro | A margem desconta todo o custo de entrega, mesmo que o cliente o pague | Não. Precisa de análise própria |
+
+**Enquanto a margem não for revista,** o custo pago pelo cliente não entra no cálculo. A margem mostrada fica igual ou inferior à real, desde que o custo do vendedor esteja certo.
+
+Nenhuma destas dependências é resolvida aqui.
+
+### 19.14 Impacto na migração 1
+
+| Objeto | Proposta | Compatível com T1 e T1.1? |
+|---|---|---|
+| Contrato em `ofertas` | Coluna opcional, vazia | Sim |
+| Notas internas em `ofertas` | Coluna opcional, vazia, fora do contador | Sim |
+| Verificação estrutural | Aceita vazio; recusa versões e campos desconhecidos | Sim |
+| Contador material | Inclui o contrato desde a criação; acrescentar as colunas não o altera | Sim: já previsto |
+| Coerência do COD | Só atua quando existe contrato | Sim: inativa no início |
+| COD por omissão na base | Retirar o "verdadeiro"; não muda linhas existentes | Sim. A aplicação atual envia sempre o campo |
+| Instantâneo dos atos | Formato já com o contrato | Sim: a gravação de atos continua fechada |
+| RLS | Sem políticas novas | Sim |
+
+**Sequência:** A cria tudo vazio; B põe a aplicação a ler e a gravar o contrato; C abre a gravação de atos; D não tem trabalho próprio de T2.
+
+**Reversão:** se a aplicação voltar à versão anterior depois da Etapa B, as ofertas continuam a funcionar, o contrato fica guardado sem ser mostrado e o COD fica no valor prudente. Não é preciso apagar colunas.
+
+### 19.15 Riscos residuais
+
+1. O vendedor pode declarar condições que não cumpre. O sistema regista quem confirmou, não verifica a entrega.
+2. As regras por expressões falham em formas novas.
+3. Até haver implementação, "Entrega rápida", "Acesso imediato" e o COD por omissão continuam **em produção**.
+4. A aplicação não controla a segmentação do anúncio face às zonas.
+5. A migração 1 cresce.
+6. **NÃO VERIFICADO:** cobertura real da operação, quantas ofertas têm COD por omissão, comportamento na base de testes, políticas da Meta e regras angolanas de informação ao consumidor.
+
+### 19.16 O que o proprietário tem de decidir
+
+| # | Pergunta | Recomendação |
+|---|---|---|
+| T2.1 | Contrato estruturado, com o mínimo da 19.3? | Sim |
+| T2.2 | Na oferta? | Sim |
+| T2.3 | JSON com versão, com validação estrutural na base? | Sim |
+| T2.4 | Uma linha por zona, já na primeira versão? | Sim |
+| T2.5 | COD por zona? | Sim. **Indicar em que zonas a operação o aceita** |
+| T2.6 | Ausente = não informado, também no formulário? | Sim |
+| T2.7 | Aprovar sem condições, se não houver promessas? | Sim, com avisos |
+| T2.8 | Remover as promessas automáticas e autorizar a alteração à MVP-1A? | Sim |
+| T2.9 | Incluir na migração 1? | Sim, se T2.1 a T2.6 forem aprovadas |
+
+**Ordem útil:** T2.1 a T2.4 em conjunto; depois T2.5; T2.6 e T2.8 podem ser decididas em separado; T2.9 no fim. Se T2.1 for recusada, T2.2 a T2.5 e T2.9 deixam de se aplicar; T2.6 e T2.8 continuam válidas.
+
+### 19.17 Estado depois desta proposta
+
+| Item | Estado |
+|---|---|
+| T1 e T1.1 | **APROVADAS**, por implementar |
+| T1.2 | PENDENTE |
+| T2.1 a T2.9 | **PENDENTES**: consolidadas como propostas |
+| T3 a T5 | PENDENTES |
+| D-1C-7 a D-1C-9 | **APROVADAS**, por implementar |
+| H1, H1.1, H2, H3, H3.1 e H3.2 | **APROVADAS**, por implementar |
+| D-1C-10 a D-1C-14 | PENDENTES |
+| MVP-1C1 | **AINDA NÃO APROVADA** |
+| MVP-1C2 e MVP-1C3 | **NÃO AUTORIZADAS** |
+| Migrações 1 e 2 | **NÃO AUTORIZADAS** |
+
+O roteiro, os departamentos, os agentes e o VendaFlow Brain não mudam.
