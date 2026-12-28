@@ -748,6 +748,337 @@ select prototipo_testes.igual('VC o esquema só tem ofertas e produtos: não exi
   (select string_agg(relname, ', ' order by relname) from pg_class where relnamespace = 'prototipo'::regnamespace and relkind in ('r', 'p', 'v', 'm', 'S')),
   'ofertas, produtos'::text);
 
+-- ===========================================================================
+-- MVP-1C-D44: validar e gravar uma DECISÃO EXPERIMENTAL na mesma transação
+-- ===========================================================================
+-- Não é um ato comercial nem uma aprovação. Vive em prototipo_testes, e não em contador.sql, para nunca
+-- ser confundida com a estrutura a levar para a migração 1.
+create table prototipo_testes.decisoes_experimentais (
+  id bigint generated always as identity primary key,
+  chave_idempotencia text not null unique check (btrim(chave_idempotencia) <> ''),
+  oferta_id text not null,
+  produto_id text not null,
+  revisao_oferta bigint not null,
+  revisao_produto bigint not null,
+  criada_em timestamptz not null default clock_timestamp()
+);
+
+-- Resultados:
+--   GRAVADA            par validado e decisão gravada agora
+--   REPETIDA           pedido já gravado antes: devolve o registo histórico, NÃO diz que o par continua atual
+--   PAR_RECUSADO       validar_par_revisoes recusou; nada gravado
+--   CHAVE_REUTILIZADA  a chave já pertence a um pedido com outros dados; nada gravado
+--   CHAVE_OCUPADA      outro pedido com a mesma chave não terminou em 2 s; nada gravado, pode repetir-se
+--
+-- Bloqueios: primeiro a chave, só depois as linhas. Quem espera pela chave não segura a oferta nem o produto.
+-- Os bloqueios das linhas ficam até ao fim da transação de quem chama; a função não faz commit nem rollback.
+create function prototipo_testes.decidir_experimental(
+  p_chave text,
+  p_oferta_id text,
+  p_produto_id text,
+  p_revisao_oferta bigint,
+  p_revisao_produto bigint
+)
+returns table (resultado text, decisao_id bigint, decidida_em timestamptz)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+set lock_timeout = '2s'
+as $$
+declare
+  v_decisao prototipo_testes.decisoes_experimentais;
+begin
+  begin
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('decisao_experimental:' || p_chave, 0));
+  exception when lock_not_available or deadlock_detected then
+    return query select 'CHAVE_OCUPADA'::text, null::bigint, null::timestamptz;
+    return;
+  end;
+
+  select d.* into v_decisao from prototipo_testes.decisoes_experimentais d where d.chave_idempotencia = p_chave;
+  if found then
+    if (v_decisao.oferta_id, v_decisao.produto_id, v_decisao.revisao_oferta, v_decisao.revisao_produto)
+       is not distinct from (p_oferta_id, p_produto_id, p_revisao_oferta, p_revisao_produto) then
+      return query select 'REPETIDA'::text, v_decisao.id, v_decisao.criada_em;
+    else
+      return query select 'CHAVE_REUTILIZADA'::text, null::bigint, null::timestamptz;
+    end if;
+    return;
+  end if;
+
+  if prototipo.validar_par_revisoes(p_oferta_id, p_produto_id, p_revisao_oferta, p_revisao_produto) <> 'ACEITE' then
+    return query select 'PAR_RECUSADO'::text, null::bigint, null::timestamptz;
+    return;
+  end if;
+
+  insert into prototipo_testes.decisoes_experimentais (chave_idempotencia, oferta_id, produto_id, revisao_oferta, revisao_produto)
+  values (p_chave, p_oferta_id, p_produto_id, p_revisao_oferta, p_revisao_produto)
+  returning * into v_decisao;
+  return query select 'GRAVADA'::text, v_decisao.id, v_decisao.criada_em;
+end;
+$$;
+
+-- Só a função grava. A aplicação fictícia pode ler, nada mais.
+grant usage on schema prototipo_testes to prototipo_dono;
+alter table prototipo_testes.decisoes_experimentais owner to prototipo_dono;
+alter function prototipo_testes.decidir_experimental(text, text, text, bigint, bigint) owner to prototipo_dono;
+revoke all on function prototipo_testes.decidir_experimental(text, text, text, bigint, bigint) from public;
+grant execute on function prototipo_testes.decidir_experimental(text, text, text, bigint, bigint) to prototipo_app;
+grant select on prototipo_testes.decisoes_experimentais to prototipo_app;
+
+-- Apoio aos testes: falha ou demora entre a validação e a gravação, conforme a chave.
+create function prototipo_testes.interferir() returns trigger language plpgsql as $$
+begin
+  if new.chave_idempotencia like 'falha%' then raise exception 'falha forçada' using errcode = 'P0044'; end if;
+  if new.chave_idempotencia like 'pausa%' then perform pg_sleep(1); end if;
+  return new;
+end;
+$$;
+create trigger interferir before insert on prototipo_testes.decisoes_experimentais
+  for each row execute function prototipo_testes.interferir();
+
+-- Pedido com o par tal como está AGORA (o que o utilizador viu).
+create function prototipo_testes.pedido(p_chave text, p_oferta text) returns text language sql as $$
+  select format('select resultado from prototipo_testes.decidir_experimental(%L, %L, %L, %s, %s)',
+                p_chave, o.id, p.id, o.revisao_material, p.revisao_material)
+    from prototipo.ofertas o join prototipo.produtos p on p.id = o.produto_id where o.id = p_oferta;
+$$;
+
+-- Executa o pedido e confere o resultado e quantas decisões ficam com a chave.
+create function prototipo_testes.decidir(p_teste text, p_pedido text, p_esperado text, p_chave text, p_decisoes bigint) returns void
+language plpgsql as $$
+declare
+  v_resultado text;
+begin
+  execute p_pedido into v_resultado;
+  perform prototipo_testes.igual(p_teste, v_resultado, p_esperado);
+  perform prototipo_testes.igual(p_teste || ': decisões gravadas',
+    (select count(*) from prototipo_testes.decisoes_experimentais where chave_idempotencia = p_chave), p_decisoes);
+end;
+$$;
+
+create function prototipo_testes.decisoes(p_chave text) returns bigint language sql as
+$$ select count(*) from prototipo_testes.decisoes_experimentais where chave_idempotencia = p_chave $$;
+
+set session authorization prototipo_app;
+select prototipo_testes.criar_produto('dp1');
+select prototipo_testes.criar_produto('dp2');
+select prototipo_testes.criar('d1');
+update prototipo.ofertas set produto_id = 'dp1' where id = 'd1';
+
+-- Atomicidade
+select prototipo_testes.fotografia() as foto \gset
+select prototipo_testes.pedido('a01', 'd1') as pedido \gset
+select prototipo_testes.decidir('A01 par atual', :'pedido', 'GRAVADA', 'a01', 1);
+select prototipo_testes.igual('A01 gravou exatamente o par visto', (select row(oferta_id, produto_id, revisao_oferta, revisao_produto)::text
+    from prototipo_testes.decisoes_experimentais where chave_idempotencia = 'a01'),
+  row('d1'::text, 'dp1'::text, prototipo_testes.revisao('d1'), prototipo_testes.revisao_produto('dp1'))::text);
+select prototipo_testes.igual('A01 não altera ofertas, produtos nem contadores', prototipo_testes.fotografia(), :'foto');
+
+select prototipo_testes.pedido('a02', 'd1') as pedido \gset
+update prototipo.ofertas set preco_oferta = preco_oferta + 1 where id = 'd1';
+select prototipo_testes.decidir('A02 oferta desatualizada', :'pedido', 'PAR_RECUSADO', 'a02', 0);
+
+select prototipo_testes.pedido('a03', 'd1') as pedido \gset
+update prototipo.produtos set preco_venda = preco_venda + 1 where id = 'dp1';
+select prototipo_testes.decidir('A03 produto desatualizado', :'pedido', 'PAR_RECUSADO', 'a03', 0);
+
+select prototipo_testes.pedido('a04', 'd1') as pedido \gset
+update prototipo.ofertas set produto_id = 'dp2' where id = 'd1';
+select prototipo_testes.decidir('A04 produto da oferta trocado', :'pedido', 'PAR_RECUSADO', 'a04', 0);
+
+select prototipo_testes.pedido('a05', 'd1') as pedido \gset
+begin;
+select prototipo_testes.decidir('A05 antes do rollback', :'pedido', 'GRAVADA', 'a05', 1);
+rollback;
+select prototipo_testes.igual('A05 depois do rollback: nada gravado', prototipo_testes.decisoes('a05'), 0::bigint);
+select prototipo_testes.decidir('A05 a mesma chave volta a poder ser usada', :'pedido', 'GRAVADA', 'a05', 1);
+
+select prototipo_testes.recusa('A06 falha entre a validação e a gravação', prototipo_testes.pedido('falha-a06', 'd1'), 'P0044');
+select prototipo_testes.igual('A06 nada gravado', prototipo_testes.decisoes('falha-a06'), 0::bigint);
+
+select prototipo_testes.pedido('a07', 'd1') as pedido \gset
+update prototipo.ofertas set promessa = 'B' where id = 'd1';
+update prototipo.ofertas set promessa = 'Promessa A' where id = 'd1';
+select prototipo_testes.decidir('A07 A → B → A', :'pedido', 'PAR_RECUSADO', 'a07', 0);
+
+select prototipo_testes.pedido('a08', 'd1') as pedido \gset
+update prototipo.ofertas set whatsapp = '244900000008' where id = 'd1';
+update prototipo.produtos set estado = 'escalar', custo_produto = 2 where id = 'dp2';
+select prototipo_testes.decidir('A08 alteração não material', :'pedido', 'GRAVADA', 'a08', 1);
+
+select prototipo_testes.recusa('A09 gravar sem passar pela função',
+  $$insert into prototipo_testes.decisoes_experimentais (chave_idempotencia, oferta_id, produto_id, revisao_oferta, revisao_produto) values ('x', 'd1', 'dp2', 1, 1)$$, '42501');
+select prototipo_testes.recusa('A09 alterar uma decisão', $$update prototipo_testes.decisoes_experimentais set revisao_oferta = 99$$, '42501');
+select prototipo_testes.recusa('A09 apagar decisões', $$delete from prototipo_testes.decisoes_experimentais$$, '42501');
+select prototipo_testes.recusa('A10 chave nula',
+  $$select prototipo_testes.decidir_experimental(null, 'd1', 'dp2', prototipo_testes.revisao('d1'), prototipo_testes.revisao_produto('dp2'))$$, '23502');
+select prototipo_testes.recusa('A10 chave vazia', prototipo_testes.pedido(' ', 'd1'), '23514');
+
+-- Idempotência
+select prototipo_testes.pedido('d01', 'd1') as pedido \gset
+select prototipo_testes.decidir('D01 primeiro pedido', :'pedido', 'GRAVADA', 'd01', 1);
+select row(d.*)::text as registo from prototipo_testes.decisoes_experimentais d where chave_idempotencia = 'd01' \gset
+select prototipo_testes.decidir('D01 o mesmo pedido outra vez', :'pedido', 'REPETIDA', 'd01', 1);
+select prototipo_testes.igual('D01 devolve o id e a data da decisão gravada',
+  (select row(r.decisao_id, r.decidida_em)::text from prototipo_testes.decidir_experimental('d01', 'd1', 'dp2', prototipo_testes.revisao('d1'), prototipo_testes.revisao_produto('dp2')) r),
+  (select row(id, criada_em)::text from prototipo_testes.decisoes_experimentais where chave_idempotencia = 'd01'));
+
+-- Um parâmetro diferente de cada vez.
+select prototipo_testes.igual('D02 mesma chave, ' || caso, (select resultado from prototipo_testes.decidir_experimental('d01', o, p, ro, rp)), 'CHAVE_REUTILIZADA'::text)
+  from (select prototipo_testes.revisao('d1') as r, prototipo_testes.revisao_produto('dp2') as q) atual,
+  lateral (values ('outra oferta', 'v2', 'dp2', r, q), ('outro produto', 'd1', 'dp1', r, q), ('outra revisão da oferta', 'd1', 'dp2', r + 1, q),
+                  ('outra revisão do produto', 'd1', 'dp2', r, q + 1), ('parâmetro nulo', 'd1', 'dp2', r, null)) as c(caso, o, p, ro, rp);
+select prototipo_testes.igual('D02 a decisão original não mudou',
+  (select row(d.*)::text from prototipo_testes.decisoes_experimentais d where chave_idempotencia = 'd01'), :'registo');
+
+update prototipo.ofertas set preco_oferta = preco_oferta + 1 where id = 'd1';
+select prototipo_testes.decidir('D05 pedido já gravado, depois de uma alteração material: histórico', :'pedido', 'REPETIDA', 'd01', 1);
+select prototipo_testes.igual('D05 o par desse registo já não é válido',
+  (select prototipo.validar_par_revisoes(oferta_id, produto_id, revisao_oferta, revisao_produto)
+     from prototipo_testes.decisoes_experimentais where chave_idempotencia = 'd01'), 'RECUSADO'::text);
+select prototipo_testes.decidir('D06 pedido novo com o par antigo', replace(:'pedido', quote_literal('d01'), quote_literal('d06')), 'PAR_RECUSADO', 'd06', 0);
+reset session authorization;
+
+-- Concorrência: 'a' começa (e, se for um pedido, tem de dar p_resultado), 'b' espera, 'a' termina com p_fim.
+create function prototipo_testes.cruzar(p_teste text, p_primeira text, p_resultado text, p_fim text, p_segunda text)
+returns text language plpgsql as $$
+declare
+  v_pid integer;
+  v_resultado text;
+begin
+  select pid into v_pid from public.dblink('b', 'select pg_backend_pid()') as t(pid integer);
+  perform public.dblink_exec('a', 'begin');
+  if p_primeira like 'select %' then
+    select r into v_resultado from public.dblink('a', p_primeira) as t(r text);
+  else
+    v_resultado := public.dblink_exec('a', p_primeira);
+  end if;
+  perform prototipo_testes.igual(p_teste || ': o primeiro', v_resultado, p_resultado);
+  perform public.dblink_send_query('b', p_segunda);
+  perform prototipo_testes.igual(p_teste || ': o segundo espera', prototipo_testes.esperar_bloqueio(v_pid), true);
+  perform public.dblink_exec('a', p_fim);
+  begin
+    select r into v_resultado from public.dblink_get_result('b') as t(r text);
+  exception when others then
+    v_resultado := sqlstate;
+  end;
+  perform * from public.dblink_get_result('b', false) as t(r text);
+  return v_resultado;
+end;
+$$;
+
+select prototipo_testes.ligar('a');
+select prototipo_testes.ligar('b');
+select sum(deadlocks) as deadlocks from pg_stat_database where datname = current_database() \gset
+
+select prototipo_testes.pedido('d03', 'd1') as pedido \gset
+select prototipo_testes.igual('D03 dois pedidos iguais ao mesmo tempo',
+  prototipo_testes.cruzar('D03', :'pedido', 'GRAVADA', 'commit', :'pedido'), 'REPETIDA'::text);
+select prototipo_testes.igual('D03 uma só decisão', prototipo_testes.decisoes('d03'), 1::bigint);
+
+select prototipo_testes.igual('D04 mesma chave, dados diferentes, ao mesmo tempo', prototipo_testes.cruzar('D04', prototipo_testes.pedido('d04', 'd1'),
+  'GRAVADA', 'commit', prototipo_testes.pedido('d04', 'v2')), 'CHAVE_REUTILIZADA'::text);
+select prototipo_testes.igual('D04 ficou só a primeira', (select string_agg(oferta_id, ',') from prototipo_testes.decisoes_experimentais where chave_idempotencia = 'd04'), 'd1'::text);
+
+select prototipo_testes.pedido('d07', 'd1') as pedido \gset
+select prototipo_testes.igual('D07 o primeiro é desfeito: o segundo valida e grava',
+  prototipo_testes.cruzar('D07', :'pedido', 'GRAVADA', 'rollback', :'pedido'), 'GRAVADA'::text);
+select prototipo_testes.igual('D07 uma só decisão', prototipo_testes.decisoes('d07'), 1::bigint);
+
+select prototipo_testes.pedido('d08', 'd1') as pedido \gset
+select public.dblink_exec('a', 'begin');
+select * from public.dblink('a', :'pedido') as t(r text);
+select prototipo_testes.igual('D08 a chave não fica livre em 2 s', (select r from public.dblink('b', :'pedido') as t(r text)), 'CHAVE_OCUPADA'::text);
+select public.dblink_exec('a', 'commit');
+select prototipo_testes.igual('D08 repetir depois', (select r from public.dblink('b', :'pedido') as t(r text)), 'REPETIDA'::text);
+
+select prototipo_testes.igual('DC01 oferta em alteração antes da decisão', prototipo_testes.cruzar('DC01',
+  $$update prototipo.ofertas set preco_oferta = preco_oferta + 1 where id = 'd1'$$, 'UPDATE 1', 'commit', prototipo_testes.pedido('dc01', 'd1')), 'PAR_RECUSADO'::text);
+
+select prototipo_testes.revisao('d1') as antes \gset
+select prototipo_testes.igual('DC02 decisão primeiro, edição da oferta depois', prototipo_testes.cruzar('DC02',
+  prototipo_testes.pedido('dc02', 'd1'), 'GRAVADA', 'commit', $$update prototipo.ofertas set preco_oferta = preco_oferta + 1 where id = 'd1'$$), 'UPDATE 1'::text);
+select prototipo_testes.igual('DC02 gravada a revisão vista e só depois somada a edição',
+  (select revisao_oferta || ' ' || prototipo_testes.revisao('d1') from prototipo_testes.decisoes_experimentais where chave_idempotencia = 'dc02'), :antes || ' ' || (:antes + 1));
+
+select prototipo_testes.igual('DC03 produto em alteração antes da decisão', prototipo_testes.cruzar('DC03',
+  $$update prototipo.produtos set preco_venda = preco_venda + 1 where id = 'dp2'$$, 'UPDATE 1', 'commit', prototipo_testes.pedido('dc03', 'd1')), 'PAR_RECUSADO'::text);
+
+select prototipo_testes.igual('DC04 troca de produto antes da decisão', prototipo_testes.cruzar('DC04',
+  $$update prototipo.ofertas set produto_id = 'dp1' where id = 'd1'$$, 'UPDATE 1', 'commit', prototipo_testes.pedido('dc04', 'd1')), 'PAR_RECUSADO'::text);
+select prototipo_testes.igual('DC04 decisão primeiro, troca depois', prototipo_testes.cruzar('DC04 inverso',
+  prototipo_testes.pedido('dc04-inverso', 'd1'), 'GRAVADA', 'commit', $$update prototipo.ofertas set produto_id = 'dp2' where id = 'd1'$$), 'UPDATE 1'::text);
+select prototipo_testes.igual('DC04 gravado o produto que estava associado',
+  (select produto_id from prototipo_testes.decisoes_experimentais where chave_idempotencia = 'dc04-inverso'), 'dp1'::text);
+
+select prototipo_testes.igual('DC05 edição desfeita', prototipo_testes.cruzar('DC05',
+  $$update prototipo.ofertas set preco_oferta = preco_oferta + 1 where id = 'd1'$$, 'UPDATE 1', 'rollback', prototipo_testes.pedido('dc05', 'd1')), 'GRAVADA'::text);
+
+select prototipo_testes.igual('DC01, DC03 e DC04: nada gravado pelos pedidos recusados',
+  (select count(*) from prototipo_testes.decisoes_experimentais where chave_idempotencia in ('dc01', 'dc03', 'dc04')), 0::bigint);
+
+-- A edição chega no intervalo entre validar e gravar: tem de esperar pela decisão.
+create function prototipo_testes.no_intervalo() returns void language plpgsql as $$
+declare
+  v_pid integer;
+  v_antes bigint := prototipo_testes.revisao('d1');
+begin
+  select pid into v_pid from public.dblink('b', 'select pg_backend_pid()') as t(pid integer);
+  perform public.dblink_send_query('a', prototipo_testes.pedido('pausa-dc07', 'd1'));
+  perform pg_sleep(0.3);
+  perform public.dblink_send_query('b', $q$update prototipo.ofertas set preco_oferta = preco_oferta + 1 where id = 'd1'$q$);
+  perform prototipo_testes.igual('DC07 edição entre a validação e a gravação: espera', prototipo_testes.esperar_bloqueio(v_pid), true);
+  perform prototipo_testes.igual('DC07 a decisão é gravada', (select r from public.dblink_get_result('a') as t(r text)), 'GRAVADA'::text);
+  perform prototipo_testes.igual('DC07 a edição passa depois', (select r from public.dblink_get_result('b') as t(r text)), 'UPDATE 1'::text);
+  perform * from public.dblink_get_result('a', false) as t(r text);
+  perform * from public.dblink_get_result('b', false) as t(r text);
+  perform prototipo_testes.igual('DC07 gravada a revisão vista',
+    (select revisao_oferta from prototipo_testes.decisoes_experimentais where chave_idempotencia = 'pausa-dc07'), v_antes);
+end;
+$$;
+select prototipo_testes.no_intervalo();
+
+-- `repeatable read`: a leitura antiga não vê a decisão já gravada. Falha pelo UNIQUE, sem duplicar.
+select prototipo_testes.pedido('dc08', 'd1') as pedido \gset
+select public.dblink_exec('b', 'begin isolation level repeatable read');
+select * from public.dblink('b', 'select count(*) from prototipo.ofertas') as t(n bigint);
+select * from public.dblink('a', :'pedido') as t(r text);
+select prototipo_testes.recusa('DC08 repeatable read com a chave já gravada', format('select * from public.dblink(''b'', %L) as t(r text)', :'pedido'), '23505');
+select public.dblink_exec('b', 'rollback');
+select prototipo_testes.igual('DC08 uma só decisão', prototipo_testes.decisoes('dc08'), 1::bigint);
+
+-- DC06: 6 ligações independentes, 30 chaves, o mesmo pedido enviado por todas ao mesmo tempo.
+create table prototipo_testes.respostas (chave text, resultado text);
+create function prototipo_testes.repetir() returns void language plpgsql as $$
+declare
+  v_chave text;
+begin
+  for l in 1..6 loop perform prototipo_testes.ligar('r' || l); end loop;
+  for i in 1..30 loop
+    v_chave := 'dc06-' || i;
+    for l in 1..6 loop perform public.dblink_send_query('r' || l, prototipo_testes.pedido(v_chave, 'd1')); end loop;
+    for l in 1..6 loop
+      insert into prototipo_testes.respostas select v_chave, r from public.dblink_get_result('r' || l) as t(r text);
+      perform * from public.dblink_get_result('r' || l) as t(r text);
+    end loop;
+  end loop;
+  for l in 1..6 loop perform public.dblink_disconnect('r' || l); end loop;
+end;
+$$;
+select prototipo_testes.repetir();
+select prototipo_testes.igual('DC06 180 pedidos: uma gravação e 5 repetições por chave',
+  (select string_agg(resultado || ' ' || n, ', ' order by resultado) from (select resultado, count(*) n from prototipo_testes.respostas group by 1) r), 'GRAVADA 30, REPETIDA 150'::text);
+select prototipo_testes.igual('DC06 30 decisões, uma por chave',
+  (select count(*) || ' ' || count(distinct chave_idempotencia) from prototipo_testes.decisoes_experimentais where chave_idempotencia like 'dc06-%'), '30 30'::text);
+
+select public.dblink_disconnect('a');
+select public.dblink_disconnect('b');
+select pg_sleep(0.2);
+select prototipo_testes.igual('DC nenhum bloqueio mútuo em toda a secção',
+  (select sum(deadlocks) from pg_stat_database where datname = current_database()), :deadlocks::numeric);
+
 -- Repõe a tabela como contador.sql a criou, para se poder repetir.
 alter table prototipo.ofertas drop constraint ensaio_produto_fk;
 
