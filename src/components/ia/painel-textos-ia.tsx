@@ -35,6 +35,8 @@ export type AcoesPainel = {
 export type PropsPainel = {
   estado: "a_carregar" | "erro" | "pronto";
   versoes: VersaoUI[];
+  /** `ofertas.atualizado_em` lido da base; null quando não se conseguiu ler. */
+  ofertaAtualizadaEm: string | null;
   previsao: PrevisaoUI | null;
   ia: DisponibilidadeUI | null;
   ocupado: Ocupado;
@@ -43,6 +45,24 @@ export type PropsPainel = {
   /** Só para testes: abre o formulário de corrigir ou rejeitar. */
   formularioInicial?: DecisaoComComentario | null;
 };
+
+export type AtualidadeTextos = "sem_alteracao_registada" | "oferta_alterada" | "desconhecida";
+
+/**
+ * A oferta foi gravada depois de esta versão nascer? As duas datas são da base: `criado_em` da versão
+ * é imutável e `atualizado_em` da oferta avança em cada gravação e nunca recua, por isso mudar um campo
+ * e repô-lo (A → B → A) continua a contar como alteração.
+ *
+ * O que isto NÃO prova: que a alteração foi material (também conta mudar só o número de WhatsApp ou
+ * guardar sem mudar nada), nem que os textos estão atuais (as alterações ao produto não entram).
+ * Por isso só avisa: bloquear a aprovação exige o contador de revisão material da base (H1).
+ */
+export function atualidadeDosTextos(versaoCriadaEm: string, ofertaAtualizadaEm: string | null): AtualidadeTextos {
+  const versao = Date.parse(versaoCriadaEm);
+  const oferta = ofertaAtualizadaEm === null ? Number.NaN : Date.parse(ofertaAtualizadaEm);
+  if (Number.isNaN(versao) || Number.isNaN(oferta)) return "desconhecida";
+  return oferta >= versao ? "oferta_alterada" : "sem_alteracao_registada";
+}
 
 const BOTAO_PRINCIPAL =
   "inline-flex w-full justify-center rounded-full bg-accent px-5 py-3 text-sm font-semibold text-background hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto";
@@ -99,6 +119,29 @@ function Conteudo({ versao }: { versao: VersaoUI }) {
       <Bloco titulo="Anúncio longo" texto={c.anuncioLongo} testId="ia-anuncio-longo" />
       <Bloco titulo="Mensagem inicial no WhatsApp" texto={c.mensagemWhatsapp} testId="ia-mensagem-whatsapp" />
       <Bloco titulo="Respostas a objeções" texto={textoObjecoes(c)} testId="ia-objecoes" />
+    </div>
+  );
+}
+
+function AvisoAtualidade({ versao, ofertaAtualizadaEm }: { versao: VersaoUI; ofertaAtualizadaEm: string | null }) {
+  // Sem textos, a gerar ou já rejeitada: não há nada que se possa usar por engano.
+  if (!versao.conteudo || emCurso(versao.estado) || versao.estado === "rejeitado") return null;
+  const atualidade = atualidadeDosTextos(versao.criadoEm, ofertaAtualizadaEm);
+  if (atualidade === "sem_alteracao_registada") return null;
+  const alterada = atualidade === "oferta_alterada";
+  return (
+    <div
+      role="alert"
+      data-testid={alterada ? "ia-oferta-alterada" : "ia-atualidade-desconhecida"}
+      className="grid gap-1 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-200"
+    >
+      <p className="font-semibold">Este texto pode estar desatualizado. Reveja as condições comerciais antes de o utilizar.</p>
+      <p>
+        {alterada
+          ? "A oferta foi guardada depois de estes textos serem gerados."
+          : "Não foi possível confirmar se a oferta mudou depois de estes textos serem gerados. Recarregue a página."}
+      </p>
+      {versao.estado === "aprovado" && <p>A aprovação destes textos não confirma as condições atuais da oferta.</p>}
     </div>
   );
 }
@@ -181,7 +224,7 @@ function FormularioDecisao({
   );
 }
 
-export function PainelTextosIA({ estado, versoes, previsao, ia, ocupado, erro, acoes, formularioInicial = null }: PropsPainel) {
+export function PainelTextosIA({ estado, versoes, ofertaAtualizadaEm, previsao, ia, ocupado, erro, acoes, formularioInicial = null }: PropsPainel) {
   const [formulario, setFormulario] = useState<DecisaoComComentario | null>(formularioInicial);
 
   if (estado === "a_carregar") {
@@ -276,6 +319,7 @@ export function PainelTextosIA({ estado, versoes, previsao, ia, ocupado, erro, a
           )}
           {viva.comentario && viva.estado !== "falhou" && <p className="text-sm text-muted">O seu comentário: {viva.comentario}</p>}
 
+          <AvisoAtualidade versao={viva} ofertaAtualizadaEm={ofertaAtualizadaEm} />
           <Parecer versao={viva} />
           <Conteudo versao={viva} />
 

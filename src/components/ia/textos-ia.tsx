@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { novaChaveIdempotencia } from "@/lib/ia/idempotencia";
 import { emCurso, ERRO_SEM_REDE, erroDaResposta, type DisponibilidadeUI, type ErroUI, type PrevisaoUI, type VersaoUI } from "@/lib/ia/copy/interface";
+import { clienteSupabase } from "@/lib/supabase/cliente";
 import { PainelTextosIA, type AcoesPainel, type Ocupado } from "@/components/ia/painel-textos-ia";
 
 type Lista = { ok: true; versoes: VersaoUI[]; previsao: PrevisaoUI | null; ia: DisponibilidadeUI };
@@ -31,16 +32,35 @@ async function pedir(url: string, init?: RequestInit): Promise<{ ok: true; corpo
   return { ok: true, corpo };
 }
 
+/**
+ * Data da última gravação da oferta, lida da base (RLS) e não da memória da página, que pode ser
+ * anterior a uma alteração feita noutro separador. null se não se conseguir ler: o painel avisa.
+ */
+export async function lerGravacaoDaOferta(ofertaId: string): Promise<string | null> {
+  try {
+    const { data, error } = await clienteSupabase()
+      .from("ofertas")
+      .select("atualizado_em")
+      .eq("id", ofertaId)
+      .maybeSingle<{ atualizado_em: string }>();
+    return error ? null : (data?.atualizado_em ?? null);
+  } catch {
+    return null;
+  }
+}
+
 export function TextosIA({ ofertaId }: { ofertaId: string }) {
   const [estado, setEstado] = useState<"a_carregar" | "erro" | "pronto">("a_carregar");
   const [lista, setLista] = useState<Lista | null>(null);
+  const [ofertaAtualizadaEm, setOfertaAtualizadaEm] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState<Ocupado>(null);
   const [erro, setErro] = useState<ErroUI | null>(null);
   const ativo = useRef(true);
 
-  const aplicar = useCallback((r: Awaited<ReturnType<typeof pedir>>) => {
+  const aplicar = useCallback(([r, gravacao]: [Awaited<ReturnType<typeof pedir>>, string | null]) => {
     if (!ativo.current) return;
     if (r.ok) {
+      setOfertaAtualizadaEm(gravacao);
       setLista(r.corpo as Lista);
       setEstado("pronto");
     } else {
@@ -51,15 +71,18 @@ export function TextosIA({ ofertaId }: { ofertaId: string }) {
   }, []);
 
   const urlLista = `/api/entregaveis?ofertaId=${encodeURIComponent(ofertaId)}`;
-  const carregar = useCallback(() => pedir(urlLista).then(aplicar), [urlLista, aplicar]);
+  const carregar = useCallback(
+    () => Promise.all([pedir(urlLista), lerGravacaoDaOferta(ofertaId)]).then(aplicar),
+    [urlLista, ofertaId, aplicar]
+  );
 
   useEffect(() => {
     ativo.current = true;
-    pedir(urlLista).then(aplicar);
+    void carregar();
     return () => {
       ativo.current = false;
     };
-  }, [urlLista, aplicar]);
+  }, [carregar]);
 
   // Enquanto há uma geração em curso (nesta página ou noutra), atualiza o estado periodicamente.
   const viva = lista?.versoes[0];
@@ -115,6 +138,7 @@ export function TextosIA({ ofertaId }: { ofertaId: string }) {
     <PainelTextosIA
       estado={estado}
       versoes={lista?.versoes ?? []}
+      ofertaAtualizadaEm={ofertaAtualizadaEm}
       previsao={lista?.previsao ?? null}
       ia={lista?.ia ?? null}
       ocupado={ocupado}
