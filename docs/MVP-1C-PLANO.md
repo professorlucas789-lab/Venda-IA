@@ -2555,3 +2555,225 @@ A gravação de atos permanece **FECHADA** até autorização própria e cumprim
 | Cobertura real do COD | **NÃO CONFIRMADA** |
 
 O PRD-V2 e o roadmap não mudam.
+
+---
+
+## 23. Propostas DF-1 a DF-5 — Novo funil comercial
+
+> **ESTADO: PROPOSTAS. DF-1 A DF-5 PENDENTES DE APROVAÇÃO PELO PROPRIETÁRIO. DATA DO REGISTO: 01/01/2027.**
+> Constar deste documento **não aprova** nenhuma DF. Cada uma exige aprovação expressa, e cada implementação exige Micro-PRD e autorização próprios.
+> **Leitura do documento:** as secções 1 a 22 ficam intactas e continuam em vigor. Esta secção não as altera nem prevalece sobre elas.
+> **Nada foi implementado nem testado.** Origem: auditoria D48, só de leitura, sobre o commit `db0da89`.
+
+### 23.1 Orientação do proprietário
+
+| | Funil |
+|---|---|
+| Modelo anterior | Meta Ads → WhatsApp → Venda |
+| **Novo modelo preferencial** | **Meta Ads → Página de Vendas → Formulário/Checkout → Conversão** |
+| WhatsApp | Canal **opcional** de apoio |
+| COD (pagamento na entrega) | Modalidade **configurável** |
+
+**O que é orientação e o que não é:**
+
+| Tipo | Conteúdo | Estado |
+|---|---|---|
+| Orientação comercial | O funil preferencial, o papel do WhatsApp e o do COD | Dada pelo proprietário |
+| Requisitos técnicos | DF-1 a DF-5 | **PENDENTES DE APROVAÇÃO** |
+| Fase e calendário | Sequências da 23.3 e da 23.8 | **Sugestões**: o roadmap não muda |
+
+### 23.2 Ponto de partida (CONFIRMADO no código)
+
+| Elemento | Situação | Evidência |
+|---|---|---|
+| Página de vendas, formulário, pedidos, checkout e pixel | **Não existem** | `PRD-V2.md:84` |
+| Páginas públicas da aplicação | Só `/login` | `src/proxy.ts:5` |
+| Acesso anónimo às ofertas | Fechado | migração `20261213090000`, linha 64 |
+| Conteúdo reutilizável numa página | Headline, promessa, bónus, garantia, preço e objeções | `src/types/index.ts:86-109` |
+| Página de vendas no roadmap | P4, depois do MVP | `PRD-V2.md:410` |
+| Checkout e pagamentos no roadmap | P7, depois da decisão D7 | `PRD-V2.md:413` |
+| Âmbito do MVP | Fechado a 12/12/2026 | `PRD-V2.md:452` |
+
+### 23.3 DF-1: página de vendas própria e formulário de pedidos
+
+**ESTADO: PENDENTE DE APROVAÇÃO.**
+
+**Proposta:** a VendaFlow passa a ter uma página de vendas própria, com formulário de pedidos.
+
+**Sequência sugerida:**
+
+| Passo | Conteúdo | Condição para avançar |
+|---|---|---|
+| 1 | Piloto com página externa, sem código na VendaFlow | Definir antes que resultado justifica construir. DF-5 aplica-se também aqui, se houver recolha de dados |
+| 2 | Página nativa mínima | DF-1 aprovada e oferta com aprovação válida (CF-A) |
+| 3 | Formulário protegido | DF-5 definida e proteção contra abuso |
+| 4 | Integração com a gestão de pedidos | Registo de pedidos da MVP-2 |
+
+**A respeitar no desenho:**
+- Os visitantes não leem a tabela `ofertas`. O servidor entrega só os campos públicos.
+- A página só mostra promessas suportadas pelos dados (20.8).
+- A publicação exige aprovação do proprietário (`PRD-V2.md`, 7.3).
+- Formulário e checkout são diferentes: o formulário regista um pedido; o checkout com pagamento online depende da D7.
+
+**Conflito a decidir:** trazer a página para antes do fim do MVP altera um âmbito fechado. Página externa ou própria é também a decisão D6 do PRD-V2, ainda em aberto.
+
+### 23.4 DF-2: WhatsApp opcional
+
+**ESTADO: PENDENTE DE APROVAÇÃO.**
+
+**Proposta:** o número de WhatsApp deixa de ser obrigatório em cada oferta.
+
+| Dependência | Situação atual | Evidência |
+|---|---|---|
+| Formulário | Pede sempre o número | `formulario-oferta.tsx:218-233` |
+| Validação da aplicação | Recusa a oferta sem número | `validacao-oferta.ts:91-94` |
+| Leitura da base, no navegador e no servidor | Usa a mesma validação: uma oferta sem número é considerada **inválida** | `mapeamento.ts:135-154`, `use-produtos.ts:69-71`, `ia/copy/leitura.ts:72` |
+| Base | `not null` e formato de móvel angolano | migração `20261213090000`, linha 26 |
+| Importação | Rejeita a oferta sem número | `armazenamento.ts:81-84` |
+| Ficha da oferta | Mostra sempre número e link | `ficha-oferta.tsx:142-157` |
+| Copywriter | Escreve para "conversas de venda por WhatsApp"; a mensagem é obrigatória na resposta | `ia/copy/instrucoes.ts:47,54`, `ia/copy/esquemas.ts:59` |
+| Revisor | Avalia "mensagens de venda por WhatsApp" | `ia/copy/instrucoes.ts:122` |
+| Base, conteúdo dos textos | Exige a mensagem de WhatsApp | migração `20261221120000`, linha 107 |
+| Modelos de anúncios | Pedem "Enviar mensagem" | `copy.ts:72,92` |
+| Proposta de oferta (1C1) | "Venda por WhatsApp" | `ia/oferta/instrucoes.ts:25` |
+
+**Ordem de compatibilidade: aplicação primeiro, base depois.**
+1. Publicar a aplicação que aceita, lê e mostra ofertas sem número.
+2. Só depois retirar a obrigação na base.
+
+Pela ordem inversa, uma oferta sem número desapareceria da lista na versão antiga da aplicação. O mesmo aconteceria se, depois do passo 2, a aplicação voltasse à versão anterior.
+
+**Por decidir:** se a oferta tem de ter pelo menos um destino (página ou WhatsApp) e se a mensagem de WhatsApp continua obrigatória nos textos com IA. Alterar os textos toca no contrato MVP-1A e exige autorização própria. As funcionalidades `wa.me` mantêm-se (`PRD-V2.md`, P5 da secção 10).
+
+### 23.5 DF-3: modalidades de pagamento declaradas na oferta
+
+**ESTADO: PENDENTE DE APROVAÇÃO.**
+
+**Proposta:** a oferta declara que modalidades aceita.
+
+| Modalidade | Significado | Conversão real |
+|---|---|---|
+| **COD** | O cliente paga ao receber | Pedido entregue e pago |
+| **Pagamento antecipado** | O cliente paga antes da entrega ou do acesso | Pagamento confirmado |
+| **Captação de lead sem pagamento** | O cliente deixa o contacto | Nenhuma: um lead não é uma venda |
+
+- **"Sem COD" não significa pagamento antecipado.** O campo atual é um sim/não e só diz se há COD (`src/types/index.ts:101`).
+- Uma modalidade não declarada fica "não informada". Nunca conta como "sim" (20.6).
+- O COD por zona (20.5) mantém-se. Falta definir como convive com esta declaração, a par do ponto 4 da 20.13.
+
+**Materialidade:** as modalidades são **candidatas** a campos materiais, porque mudam o que o cliente aceita. O COD já é material (15.1 e 20.11).
+
+**Não definido aqui:** nomes, tipos, valores, lugar na base e prestador de pagamentos.
+
+### 23.6 DF-4: revisão do CPA máximo
+
+**ESTADO: PENDENTE DE APROVAÇÃO.**
+
+**Proposta:** o CPA máximo passa a considerar custos, entrega e modalidade de pagamento.
+
+**Fórmula atual** (`src/lib/analise.ts:42-56`, `src/lib/oferta.ts:14-27`):
+
+| Tipo | Margem | CPA máximo |
+|---|---|---|
+| Físico e suplemento | preço − custo do produto × quantidade − **uma** entrega | margem × taxa de entrega efetiva |
+| Infoproduto | preço × comissão | margem |
+
+**O que se sabe e o que falta:**
+
+| Tema | Situação |
+|---|---|
+| Taxa de entrega | Existe por **produto**. Sem valor, assume 70% em físicos e suplementos (`analise.ts:4,54`; `validacao.ts:95`). Não se aplica a infoprodutos |
+| Modalidade de pagamento | **Não entra no cálculo:** com ou sem COD, o resultado é igual |
+| Entregas falhadas | O custo **não é descontado**; só se perde a margem |
+| Taxas de pagamento | Não existem |
+| Reembolsos | Não existem |
+| Entrega cobrada ao cliente | Não existe (20.12, análise financeira) |
+
+**Exemplo fictício, só para ilustrar:** preço de 25.000 Kz, produto a 8.000 Kz e entrega a 2.000 Kz dão 15.000 Kz de margem. Com 70% de entregas, a aplicação calcula 10.500 Kz, haja ou não COD. Se as entregas falhadas também custassem 2.000 Kz, o limite seria 9.900 Kz.
+
+**Três medidas que não se podem confundir:**
+
+| Medida | O que conta | Limite de custo |
+|---|---|---|
+| Lead | Um contacto | CPA máximo por pedido × percentagem de leads que fazem pedido |
+| Pedido | Uma intenção de compra | O CPA máximo atual |
+| Venda paga | Dinheiro recebido | A margem, antes dos custos que hoje não são contados |
+
+A ficha diz "cada **venda** dá prejuízo" (`ficha-oferta.tsx:90`), mas o valor atual é por **pedido** (`PRD-MVP.md`, 5.2).
+
+**Limites:**
+- Nenhuma fórmula muda. O PRD-V2 (P4 da secção 10) manda preservá-las: alterá-las exige decisão expressa.
+- **Nenhum valor predefinido novo é aprovado** sem evidência comercial: taxa de entrega, custo de entrega falhada, taxas ou reembolsos. Os 70% atuais também não estão confirmados com dados reais.
+
+### 23.7 DF-5: minimização de dados pessoais
+
+**ESTADO: PENDENTE DE APROVAÇÃO.**
+
+**Proposta:** recolher só os dados pessoais necessários para tratar o pedido.
+
+**Nenhum formulário público é aberto antes de estar definido:**
+
+| # | Definição exigida | Estado |
+|---|---|---|
+| 1 | Campos necessários | POR DEFINIR |
+| 2 | Finalidade de cada campo | POR DEFINIR |
+| 3 | Consentimentos, quando exigidos | POR DEFINIR |
+| 4 | Segurança: acesso, transmissão e proteção contra abuso | POR DEFINIR |
+| 5 | Prazo de retenção | POR DEFINIR |
+| 6 | Eliminação, incluindo cópias e exportações | POR DEFINIR |
+| 7 | Acesso administrativo: quem vê e com que registo | POR DEFINIR |
+| 8 | Verificação jurídica aplicável | **POR FAZER**, por pessoa competente |
+
+- Este documento **não indica prazos nem obrigações legais**.
+- Os dados de clientes não devem entrar nos atos da CF-A, nos instantâneos nem nas instruções enviadas à IA. O histórico é protegido contra a eliminação comum (15.5).
+- Enviar dados de clientes à Meta, por pixel ou API, precisa de decisão própria.
+
+### 23.8 Impacto na migração 1
+
+**A migração 1 continua NÃO AUTORIZADA.**
+
+| Dependência | Efeito | O que falta |
+|---|---|---|
+| Campos materiais | A lista comparada pelo contador da oferta pode crescer | DF-3 |
+| Formas de pagamento | Se forem aprovadas a tempo, podem entrar no desenho | DF-3 e ponto 4 da 20.13 |
+| WhatsApp opcional | O número **não é material** (14.1). Pode ter migração própria, depois da aplicação | DF-2 |
+| Contador da oferta | Um campo material acrescentado mais tarde obriga a mudar a comparação e a repetir os ensaios | DF-3 decidida antes do desenho |
+| Contador do produto | Sem impacto identificado | — |
+| CF-A | **Mantém-se sem alterações.** A página usaria a mesma aprovação | — |
+| Atos e revisões | O instantâneo guardaria as modalidades declaradas. O par de revisões não muda | DF-3; 22.3 |
+
+**Fora da migração 1**, salvo nova decisão específica: páginas, pedidos, checkout e pagamentos.
+
+**Sequência sugerida, não aprovada:** decisões DF → migração 1 e aprovação de ofertas → DF-2 e DF-4 → MVP-2 → página e formulário → P7. O piloto externo pode correr em paralelo.
+
+### 23.9 Riscos
+
+1. **Âmbito:** abrir a página antes de fechar a MVP-1C pode atrasar as duas.
+2. **CPA:** até a DF-4 ser decidida, o valor não reflete a modalidade de pagamento e pode estar otimista no COD.
+3. **Formulário público:** pedidos falsos, abuso e exposição de dados pessoais.
+4. **Protótipos (D38 a D46):** validaram a lista de campos atual, não as modalidades de pagamento.
+5. **NÃO VERIFICADO:** taxa de entrega real, zonas de COD, meios de pagamento disponíveis e lei aplicável.
+
+### 23.10 Decisões pedidas ao proprietário (POR APROVAR)
+
+| # | Pergunta | Estado |
+|---|---|---|
+| DF-1 | Aprova a página própria com formulário, pela sequência da 23.3? Em que fase? | PENDENTE |
+| DF-2 | O WhatsApp passa a opcional? É obrigatório ter pelo menos um destino? | PENDENTE |
+| DF-3 | A oferta declara as modalidades de pagamento? São materiais? | PENDENTE |
+| DF-4 | O CPA máximo deve ser revisto? Com que dados reais? | PENDENTE |
+| DF-5 | Aceita que nenhum formulário público abra antes das oito definições da 23.7? | PENDENTE |
+
+### 23.11 Estado depois deste registo
+
+| Item | Estado |
+|---|---|
+| Orientação comercial do novo funil | **REGISTADA** |
+| DF-1 a DF-5 | **PENDENTES DE APROVAÇÃO** |
+| CF-A, alternativa C | **APROVADA**, por implementar |
+| Migrações 1 e 2 | **NÃO AUTORIZADAS** |
+| MVP-1C1 | **AINDA NÃO APROVADA** |
+| MVP-1C2 e MVP-1C3 | **NÃO AUTORIZADAS** |
+| Restantes pendências | Como na 22.8 |
+
+O PRD-V2, o roadmap, os contratos MVP-1A e MVP-1B e o `CLAUDE.md` não mudam.
