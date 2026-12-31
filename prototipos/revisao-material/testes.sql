@@ -753,20 +753,42 @@ select prototipo_testes.igual('VC o esquema só tem ofertas e produtos: não exi
 -- ===========================================================================
 -- Não é um ato comercial nem uma aprovação. Vive em prototipo_testes, e não em contador.sql, para nunca
 -- ser confundida com a estrutura a levar para a migração 1.
+-- Identidade experimental (MVP-1C-D46): a conta é a do papel com que a ligação foi aberta (`session_user`).
+-- Quem não é administrador não o consegue trocar. Não simula o login nem os JWT do Supabase.
+create table prototipo_testes.contas (papel name primary key, user_id uuid not null unique);
+insert into prototipo_testes.contas values
+  ('prototipo_app', '00000000-0000-0000-0000-000000000001'),
+  ('prototipo_ana', '00000000-0000-0000-0000-00000000000a'),
+  ('prototipo_rui', '00000000-0000-0000-0000-00000000000b');
+
+create function prototipo_testes.quem_sou() returns uuid
+language sql stable security definer set search_path = '' as
+$$ select user_id from prototipo_testes.contas where papel = session_user $$;
+
+-- Sem bloqueios. Não distingue "não existe" de "é de outra conta".
+create function prototipo_testes.sao_da_conta(p_user_id uuid, p_oferta_id text, p_produto_id text) returns boolean
+language sql volatile security invoker set search_path = '' as $$
+  select exists (select 1 from prototipo.ofertas o where o.id = p_oferta_id and o.user_id = p_user_id)
+     and exists (select 1 from prototipo.produtos p where p.id = p_produto_id and p.user_id = p_user_id);
+$$;
+
 create table prototipo_testes.decisoes_experimentais (
   id bigint generated always as identity primary key,
-  chave_idempotencia text not null unique check (btrim(chave_idempotencia) <> ''),
+  user_id uuid not null,
+  chave_idempotencia text not null check (btrim(chave_idempotencia) <> ''),
   oferta_id text not null,
   produto_id text not null,
   revisao_oferta bigint not null,
   revisao_produto bigint not null,
-  criada_em timestamptz not null default clock_timestamp()
+  criada_em timestamptz not null default clock_timestamp(),
+  unique (user_id, chave_idempotencia)
 );
 
 -- Resultados:
 --   GRAVADA            par validado e decisão gravada agora
 --   REPETIDA           pedido já gravado antes: devolve o registo histórico, NÃO diz que o par continua atual
---   PAR_RECUSADO       validar_par_revisoes recusou; nada gravado
+--   PAR_RECUSADO       par antigo, inexistente ou de outra conta, sem dizer qual; nada gravado
+--   SEM_IDENTIDADE     a ligação não tem conta; nada gravado
 --   CHAVE_REUTILIZADA  a chave já pertence a um pedido com outros dados; nada gravado
 --   CHAVE_OCUPADA      outro pedido com a mesma chave não terminou em 2 s; nada gravado, pode repetir-se
 --
@@ -788,15 +810,22 @@ set lock_timeout = '2s'
 as $$
 declare
   v_decisao prototipo_testes.decisoes_experimentais;
+  v_user_id uuid := prototipo_testes.quem_sou();
 begin
+  if v_user_id is null then
+    return query select 'SEM_IDENTIDADE'::text, null::bigint, null::timestamptz;
+    return;
+  end if;
+
   begin
-    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('decisao_experimental:' || p_chave, 0));
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('decisao_experimental:' || v_user_id || ':' || p_chave, 0));
   exception when lock_not_available or deadlock_detected then
     return query select 'CHAVE_OCUPADA'::text, null::bigint, null::timestamptz;
     return;
   end;
 
-  select d.* into v_decisao from prototipo_testes.decisoes_experimentais d where d.chave_idempotencia = p_chave;
+  select d.* into v_decisao from prototipo_testes.decisoes_experimentais d
+   where d.user_id = v_user_id and d.chave_idempotencia = p_chave;
   if found then
     if (v_decisao.oferta_id, v_decisao.produto_id, v_decisao.revisao_oferta, v_decisao.revisao_produto)
        is not distinct from (p_oferta_id, p_produto_id, p_revisao_oferta, p_revisao_produto) then
@@ -807,21 +836,34 @@ begin
     return;
   end if;
 
-  if prototipo.validar_par_revisoes(p_oferta_id, p_produto_id, p_revisao_oferta, p_revisao_produto) <> 'ACEITE' then
+  -- O dono é visto duas vezes: antes, para nunca esperar por linhas de outra conta (a demora denunciava que
+  -- existem); depois, já com as linhas bloqueadas, porque pode ter mudado durante a espera.
+  if not prototipo_testes.sao_da_conta(v_user_id, p_oferta_id, p_produto_id)
+     or prototipo.validar_par_revisoes(p_oferta_id, p_produto_id, p_revisao_oferta, p_revisao_produto) <> 'ACEITE'
+     or not prototipo_testes.sao_da_conta(v_user_id, p_oferta_id, p_produto_id) then
     return query select 'PAR_RECUSADO'::text, null::bigint, null::timestamptz;
     return;
   end if;
 
-  insert into prototipo_testes.decisoes_experimentais (chave_idempotencia, oferta_id, produto_id, revisao_oferta, revisao_produto)
-  values (p_chave, p_oferta_id, p_produto_id, p_revisao_oferta, p_revisao_produto)
+  insert into prototipo_testes.decisoes_experimentais (user_id, chave_idempotencia, oferta_id, produto_id, revisao_oferta, revisao_produto)
+  values (v_user_id, p_chave, p_oferta_id, p_produto_id, p_revisao_oferta, p_revisao_produto)
   returning * into v_decisao;
   return query select 'GRAVADA'::text, v_decisao.id, v_decisao.criada_em;
 end;
 $$;
 
--- Só a função grava. A aplicação fictícia pode ler, nada mais.
+-- Só a função grava. Cada conta lê apenas as suas decisões.
 grant usage on schema prototipo_testes to prototipo_dono;
+alter table prototipo_testes.contas owner to prototipo_dono;
 alter table prototipo_testes.decisoes_experimentais owner to prototipo_dono;
+alter function prototipo_testes.quem_sou() owner to prototipo_dono;
+alter function prototipo_testes.sao_da_conta(uuid, text, text) owner to prototipo_dono;
+revoke all on function prototipo_testes.quem_sou() from public;
+revoke all on function prototipo_testes.sao_da_conta(uuid, text, text) from public;
+grant execute on function prototipo_testes.quem_sou() to prototipo_app;
+alter table prototipo_testes.decisoes_experimentais enable row level security;
+create policy "Cada conta lê as suas decisões" on prototipo_testes.decisoes_experimentais
+  for select using (user_id = (select prototipo_testes.quem_sou()));
 alter function prototipo_testes.decidir_experimental(text, text, text, bigint, bigint) owner to prototipo_dono;
 revoke all on function prototipo_testes.decidir_experimental(text, text, text, bigint, bigint) from public;
 grant execute on function prototipo_testes.decidir_experimental(text, text, text, bigint, bigint) to prototipo_app;
@@ -1078,6 +1120,197 @@ select public.dblink_disconnect('b');
 select pg_sleep(0.2);
 select prototipo_testes.igual('DC nenhum bloqueio mútuo em toda a secção',
   (select sum(deadlocks) from pg_stat_database where datname = current_database()), :deadlocks::numeric);
+
+-- ===========================================================================
+-- MVP-1C-D46: isolamento por utilizador
+-- ===========================================================================
+-- Papéis de duas contas e de uma ligação sem conta. Herdam as permissões da aplicação, mas não podem passar a
+-- ser esse papel (`set false`). O RLS abaixo imita as regras do projeto; não valida o RLS do Supabase.
+do $$
+declare
+  v_papel text;
+begin
+  foreach v_papel in array array['prototipo_ana', 'prototipo_rui', 'prototipo_sem_conta'] loop
+    if not exists (select 1 from pg_roles where rolname = v_papel) then
+      execute format('create role %I login', v_papel);
+      execute format('grant prototipo_app to %I with inherit true, set false', v_papel);
+    end if;
+  end loop;
+end;
+$$;
+
+alter table prototipo.produtos enable row level security;
+alter table prototipo.ofertas enable row level security;
+create policy dono on prototipo.produtos
+  using (user_id = (select prototipo_testes.quem_sou())) with check (user_id = (select prototipo_testes.quem_sou()));
+create policy dono on prototipo.ofertas
+  using (user_id = (select prototipo_testes.quem_sou()))
+  with check (user_id = (select prototipo_testes.quem_sou())
+    and exists (select 1 from prototipo.produtos p where p.id = produto_id and p.user_id = (select prototipo_testes.quem_sou())));
+
+-- Ligação aberta de raiz com o papel: a sessão nunca foi de administrador.
+create function prototipo_testes.ligar_como(p_nome text, p_papel text) returns void language plpgsql as $$
+begin
+  perform public.dblink_connect(p_nome, format('host=%s port=%s dbname=%s user=%s',
+    split_part(current_setting('unix_socket_directories'), ',', 1), current_setting('port'), current_database(), p_papel));
+  perform public.dblink_exec(p_nome, $q$set statement_timeout = '20s'$q$);
+end;
+$$;
+
+-- Executa numa ligação e devolve a primeira coluna (ou 'UPDATE n').
+create function prototipo_testes.em(p_ligacao text, p_sql text) returns text language sql as
+$$ select r from public.dblink(p_ligacao, p_sql) as t(r text) $$;
+
+create function prototipo_testes.recusa_em(p_teste text, p_ligacao text, p_sql text, p_codigo text) returns void language sql as
+$$ select prototipo_testes.recusa(p_teste, format('select prototipo_testes.em(%L, %L)', p_ligacao, p_sql), p_codigo) $$;
+
+-- Pedido que devolve a resposta inteira, para comparar tudo o que quem pede consegue ver.
+create function prototipo_testes.resposta(p_chave text, p_oferta text, p_produto text, p_ro bigint default 1, p_rp bigint default 1)
+returns text language sql as $$
+  select format('select row(d.*)::text from prototipo_testes.decidir_experimental(%L, %L, %L, %s, %s) d', p_chave, p_oferta, p_produto, p_ro, p_rp)
+$$;
+
+create function prototipo_testes.decisoes_de(p_papel name, p_chave text) returns bigint language sql as $$
+  select count(*) from prototipo_testes.decisoes_experimentais d join prototipo_testes.contas c using (user_id)
+   where c.papel = p_papel and d.chave_idempotencia = p_chave;
+$$;
+
+select prototipo_testes.criar_produto(id) from unnest(array['mp_ana', 'mp_rui']) id;
+select prototipo_testes.criar(id) from unnest(array['m_ana', 'm_rui', 'm_mista', 'm_passa']) id;
+update prototipo.produtos p set user_id = c.user_id from prototipo_testes.contas c where p.id = replace(c.papel, 'prototipo_', 'mp_');
+update prototipo.ofertas o set user_id = c.user_id, produto_id = replace(c.papel, 'prototipo_', 'mp_')
+  from prototipo_testes.contas c where o.id = replace(c.papel, 'prototipo_', 'm_');
+update prototipo.ofertas set user_id = '00000000-0000-0000-0000-00000000000a', produto_id = 'mp_ana' where id = 'm_passa';
+-- Oferta da Ana num produto do Rui: a aplicação não a deixa criar; aqui é posta pelo administrador.
+update prototipo.ofertas set user_id = '00000000-0000-0000-0000-00000000000a', produto_id = 'mp_rui' where id = 'm_mista';
+
+select prototipo_testes.ligar_como('a', 'prototipo_ana');
+select prototipo_testes.ligar_como('b', 'prototipo_ana');
+select prototipo_testes.ligar_como('rui', 'prototipo_rui');
+select prototipo_testes.ligar_como('nada', 'prototipo_sem_conta');
+select prototipo_testes.ligar_como('admin', session_user::text);
+select sum(deadlocks) as deadlocks from pg_stat_database where datname = current_database() \gset
+
+select prototipo_testes.igual('U00 cada ligação tem a sua conta',
+  (select string_agg(coalesce(right(prototipo_testes.em(l, 'select prototipo_testes.quem_sou()'), 1), '-'), '' order by n) from unnest(array['a', 'rui', 'nada']) with ordinality u(l, n)), 'ab-'::text);
+
+select prototipo_testes.igual('U01 Ana decide', prototipo_testes.em('a', prototipo_testes.pedido('u01', 'm_ana')), 'GRAVADA'::text);
+select prototipo_testes.igual('U01 Rui decide com a mesma chave', prototipo_testes.em('rui', prototipo_testes.pedido('u01', 'm_rui')), 'GRAVADA'::text);
+select prototipo_testes.igual('U01 duas decisões, cada uma com a oferta do seu dono',
+  (select string_agg(right(user_id::text, 1) || ':' || oferta_id, ' ' order by user_id) from prototipo_testes.decisoes_experimentais where chave_idempotencia = 'u01'), 'a:m_ana b:m_rui'::text);
+
+select prototipo_testes.igual('U02 Ana usa a oferta e o produto do Rui, com as revisões certas',
+  prototipo_testes.em('a', prototipo_testes.pedido('u02', 'm_rui')), 'PAR_RECUSADO'::text);
+select prototipo_testes.igual('U03 oferta da Ana, produto do Rui, associação e revisões certas',
+  prototipo_testes.em('a', prototipo_testes.pedido('u03', 'm_mista')), 'PAR_RECUSADO'::text);
+select prototipo_testes.igual('U03 oferta do Rui, produto da Ana', prototipo_testes.em('a', prototipo_testes.resposta('u03', 'm_rui', 'mp_ana')), '(PAR_RECUSADO,,)'::text);
+select prototipo_testes.igual('U02 e U03 nada gravado',
+  (select count(*) from prototipo_testes.decisoes_experimentais where chave_idempotencia in ('u02', 'u03')), 0::bigint);
+
+select prototipo_testes.igual('U04 oferta de outra conta = oferta inexistente (resposta inteira)',
+  prototipo_testes.em('a', prototipo_testes.resposta('u04', 'm_rui', 'mp_ana')), prototipo_testes.em('a', prototipo_testes.resposta('u04', 'não-existe', 'mp_ana')));
+select prototipo_testes.igual('U05 produto de outra conta = produto inexistente (resposta inteira)',
+  prototipo_testes.em('a', prototipo_testes.resposta('u05', 'm_ana', 'mp_rui')), prototipo_testes.em('a', prototipo_testes.resposta('u05', 'm_ana', 'não-existe')));
+-- A demora também não pode denunciar: com as linhas do Rui ocupadas, a Ana não espera por elas.
+select public.dblink_exec('rui', 'begin');
+select public.dblink_exec('rui', $$update prototipo.ofertas set preco_oferta = preco_oferta + 1 where id = 'm_rui'$$);
+select public.dblink_exec('rui', $$update prototipo.produtos set preco_venda = preco_venda + 1 where id = 'mp_rui'$$);
+select public.dblink_exec('a', $$set statement_timeout = '1s'$$);
+select prototipo_testes.igual('U04 oferta ocupada de outra conta: recusa sem esperar', prototipo_testes.em('a', prototipo_testes.pedido('u04', 'm_rui')), 'PAR_RECUSADO'::text);
+select prototipo_testes.igual('U05 produto ocupado de outra conta: recusa sem esperar', prototipo_testes.em('a', prototipo_testes.pedido('u05', 'm_mista')), 'PAR_RECUSADO'::text);
+select public.dblink_exec('a', $$set statement_timeout = '20s'$$);
+select public.dblink_exec('rui', 'rollback');
+
+select prototipo_testes.igual('U06 sem identidade', prototipo_testes.em('nada', prototipo_testes.resposta('u06', 'm_ana', 'mp_ana')), '(SEM_IDENTIDADE,,)'::text);
+select prototipo_testes.igual('U04 a U06 nada gravado',
+  (select count(*) from prototipo_testes.decisoes_experimentais where chave_idempotencia in ('u04', 'u05', 'u06')), 0::bigint);
+
+select prototipo_testes.igual('U07 Rui repete o pedido da Ana, com a chave e os dados dela',
+  prototipo_testes.em('rui', prototipo_testes.resposta('u07', 'm_ana', 'mp_ana', prototipo_testes.revisao('m_ana'), prototipo_testes.revisao_produto('mp_ana'))), '(PAR_RECUSADO,,)'::text)
+  from (select prototipo_testes.igual('U07 Ana decide primeiro', prototipo_testes.em('a', prototipo_testes.pedido('u07', 'm_ana')), 'GRAVADA'::text)) x;
+select prototipo_testes.igual('U07 cada um recebe o id da sua decisão ao repetir a chave u01',
+  (select string_agg(prototipo_testes.em(l, replace(prototipo_testes.pedido('u01', o), 'select resultado', 'select resultado || decisao_id')), ' ' order by l)
+     from (values ('a', 'm_ana'), ('rui', 'm_rui')) v(l, o)),
+  (select string_agg('REPETIDA' || id, ' ' order by user_id) from prototipo_testes.decisoes_experimentais where chave_idempotencia = 'u01'));
+
+select public.dblink_exec('a', 'begin');
+select prototipo_testes.igual('U08 Ana decide e deixa a transação aberta', prototipo_testes.em('a', prototipo_testes.pedido('u08', 'm_ana')), 'GRAVADA'::text);
+select public.dblink_exec('rui', $$set statement_timeout = '1s'$$);
+select prototipo_testes.igual('U08 Rui usa a mesma chave sem esperar', prototipo_testes.em('rui', prototipo_testes.pedido('u08', 'm_rui')), 'GRAVADA'::text);
+select public.dblink_exec('rui', $$set statement_timeout = '20s'$$);
+select public.dblink_exec('a', 'commit');
+
+-- U09: tentativas de falsificar a identidade, a partir de uma ligação da Ana.
+select prototipo_testes.recusa_em('U09 passar a ser o Rui (session authorization)', 'a', 'set session authorization prototipo_rui', '42501');
+select prototipo_testes.recusa_em('U09 assumir o papel ' || papel, 'a', 'set role ' || papel, '42501')
+  from unnest(array['prototipo_rui', 'prototipo_app', 'prototipo_dono', session_user::text]) papel;
+select prototipo_testes.recusa_em('U09 abrir uma ligação como o Rui dentro da base', 'a', format('select public.dblink_connect(%L)',
+  format('host=%s port=%s dbname=%s user=prototipo_rui', split_part(current_setting('unix_socket_directories'), ',', 1), current_setting('port'), current_database())), '2F003');
+select prototipo_testes.recusa_em('U09 mudar a tabela de contas', 'a', $$update prototipo_testes.contas set user_id = '00000000-0000-0000-0000-00000000000b' where papel = 'prototipo_ana'$$, '42501');
+select prototipo_testes.recusa_em('U09 ler a tabela de contas', 'a', 'select user_id from prototipo_testes.contas', '42501');
+select prototipo_testes.recusa_em('U09 trocar a função de identidade', 'a',
+  $$create or replace function prototipo_testes.quem_sou() returns uuid language sql as 'select null::uuid'$$, '42501');
+select prototipo_testes.recusa_em('U09 mudar o nome do próprio papel', 'a', 'alter role prototipo_ana rename to outra', '0A000');
+select prototipo_testes.recusa_em('U09 mudar o nome do papel do Rui', 'a', 'alter role prototipo_rui rename to outro', '42501');
+select prototipo_testes.em('a', $$select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false)$$);
+select prototipo_testes.em('a', $$select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000b"}', false)$$);
+select prototipo_testes.igual('U09 variáveis de sessão não mudam a identidade', right(prototipo_testes.em('a', 'select prototipo_testes.quem_sou()'), 1), 'a'::text);
+select prototipo_testes.igual('U09 depois de tudo, a Ana continua sem poder decidir pelo Rui', prototipo_testes.em('a', prototipo_testes.pedido('u09', 'm_rui')), 'PAR_RECUSADO'::text);
+
+select prototipo_testes.pedido('u10', 'm_ana') as pedido \gset
+select prototipo_testes.igual('U10 a Ana envia o mesmo pedido por duas ligações', prototipo_testes.cruzar('U10', :'pedido', 'GRAVADA', 'commit', :'pedido'), 'REPETIDA'::text);
+select prototipo_testes.igual('U10 uma só decisão', prototipo_testes.decisoes_de('prototipo_ana', 'u10'), 1::bigint);
+
+-- A oferta muda de dono enquanto a Ana espera por ela. O dono não é material: o par continua igual.
+create function prototipo_testes.mudar_de_dono() returns text language plpgsql as $$
+declare
+  v_pid integer := prototipo_testes.em('a', 'select pg_backend_pid()');
+  v_resultado text;
+begin
+  perform public.dblink_exec('admin', 'begin');
+  perform public.dblink_exec('admin', $q$update prototipo.ofertas set user_id = '00000000-0000-0000-0000-00000000000b' where id = 'm_passa'$q$);
+  perform public.dblink_send_query('a', prototipo_testes.pedido('u11', 'm_passa'));
+  perform prototipo_testes.igual('U11 a Ana espera pela sua oferta', prototipo_testes.esperar_bloqueio(v_pid), true);
+  perform public.dblink_exec('admin', 'commit');
+  select r into v_resultado from public.dblink_get_result('a') as t(r text);
+  perform * from public.dblink_get_result('a') as t(r text);
+  return v_resultado;
+end;
+$$;
+select prototipo_testes.igual('U11 a oferta mudou de dono durante a espera', prototipo_testes.mudar_de_dono(), 'PAR_RECUSADO'::text);
+
+-- Permissões do papel comum
+select prototipo_testes.recusa_em('U12 dar a sua oferta a outra conta', 'a', $$update prototipo.ofertas set user_id = '00000000-0000-0000-0000-00000000000b' where id = 'm_ana'$$, '42501');
+select prototipo_testes.recusa_em('U12 dar o seu produto a outra conta', 'a', $$update prototipo.produtos set user_id = '00000000-0000-0000-0000-00000000000b' where id = 'mp_ana'$$, '42501');
+select prototipo_testes.recusa_em('U12 ligar a sua oferta a um produto alheio', 'a', $$update prototipo.ofertas set produto_id = 'mp_rui' where id = 'm_ana'$$, '42501');
+select prototipo_testes.igual('U12 ficar com a oferta ou o produto de outra conta',
+  prototipo_testes.em('a', $$update prototipo.ofertas set user_id = prototipo_testes.quem_sou() where id = 'm_rui'$$) || ' ' ||
+  prototipo_testes.em('a', $$update prototipo.produtos set user_id = prototipo_testes.quem_sou() where id = 'mp_rui'$$), 'UPDATE 0 UPDATE 0'::text);
+select prototipo_testes.recusa_em('U12 mudar o dono de uma decisão', 'a', 'update prototipo_testes.decisoes_experimentais set user_id = prototipo_testes.quem_sou()', '42501');
+select prototipo_testes.recusa_em('U12 gravar uma decisão em nome do Rui', 'a',
+  $$insert into prototipo_testes.decisoes_experimentais (user_id, chave_idempotencia, oferta_id, produto_id, revisao_oferta, revisao_produto) values ('00000000-0000-0000-0000-00000000000b', 'x', 'm_rui', 'mp_rui', 1, 1)$$, '42501');
+select prototipo_testes.recusa_em('U12 desligar o RLS das decisões', 'a', 'alter table prototipo_testes.decisoes_experimentais disable row level security', '42501');
+select prototipo_testes.recusa_em('U12 substituir a função de decisão', 'a',
+  $$create or replace function prototipo_testes.decidir_experimental(p_chave text, p_oferta_id text, p_produto_id text, p_revisao_oferta bigint, p_revisao_produto bigint) returns table (resultado text, decisao_id bigint, decidida_em timestamptz) language sql as 'select null::text, null::bigint, null::timestamptz'$$, '42501');
+select prototipo_testes.recusa_em('U12 mudar a função de decisão', 'a', 'alter function prototipo_testes.decidir_experimental(text, text, text, bigint, bigint) security invoker', '42501');
+select prototipo_testes.recusa_em('U12 consultar a titularidade de terceiros pela função interna', 'a',
+  $$select prototipo_testes.sao_da_conta('00000000-0000-0000-0000-00000000000b', 'm_rui', 'mp_rui')$$, '42501');
+select prototipo_testes.igual('U12 cada conta só lê as suas decisões, e sem conta não se lê nada',
+  (select string_agg(prototipo_testes.em(l, $q$select coalesce(string_agg(distinct right(user_id::text, 1), ''), '-') from prototipo_testes.decisoes_experimentais$q$), ' ' order by n)
+     from unnest(array['a', 'rui', 'nada']) with ordinality u(l, n)), 'a b -'::text);
+
+select public.dblink_disconnect(l) from unnest(array['a', 'b', 'rui', 'nada', 'admin']) l;
+select pg_sleep(0.2);
+select prototipo_testes.igual('U nenhuma decisão sobre oferta ou produto de outra conta',
+  (select count(*) from prototipo_testes.decisoes_experimentais d join prototipo.ofertas o on o.id = d.oferta_id join prototipo.produtos p on p.id = d.produto_id
+    where d.user_id <> o.user_id or d.user_id <> p.user_id), 0::bigint);
+select prototipo_testes.igual('U nenhum bloqueio mútuo em toda a secção',
+  (select sum(deadlocks) from pg_stat_database where datname = current_database()), :deadlocks::numeric);
+
+drop policy dono on prototipo.ofertas;
+drop policy dono on prototipo.produtos;
+alter table prototipo.ofertas disable row level security;
+alter table prototipo.produtos disable row level security;
 
 -- Repõe a tabela como contador.sql a criou, para se poder repetir.
 alter table prototipo.ofertas drop constraint ensaio_produto_fk;

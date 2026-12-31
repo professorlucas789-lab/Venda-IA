@@ -1,6 +1,6 @@
 # Protótipo: contadores de revisão material de ofertas e produtos
 
-> **EXPERIMENTAL (MVP-1C-D38, D40, D42 e D44, 28/12/2026).** Não é uma migração, não está ligado à aplicação e **não pode ser aplicado ao Supabase**. A migração 1 continua **não autorizada**.
+> **EXPERIMENTAL (MVP-1C-D38, D40, D42, D44 e D46, 28/12/2026).** Não é uma migração, não está ligado à aplicação e **não pode ser aplicado ao Supabase**. A migração 1 continua **não autorizada**.
 
 ## Objetivo
 
@@ -13,6 +13,8 @@ Os contadores **não aprovam nada**. Só dizem que a oferta ou o produto mudou.
 A D42 junta uma **função de validação**: diz se a oferta e o produto continuam nas revisões que o utilizador analisou. Também não aprova nem grava nada.
 
 A D44 prova, só dentro dos testes, que **validar e gravar cabem na mesma transação** e que um pedido repetido não grava duas vezes. O que grava é uma **decisão experimental**, não um ato comercial.
+
+A D46 isola essas decisões por utilizador, com uma **identidade simulada**. Não implementa autenticação.
 
 ## Pré-requisitos
 
@@ -126,13 +128,13 @@ Assim, a função nunca espera por uma linha enquanto segura a outra.
 - `RECUSADO` não diz o motivo: pode ser uma versão antiga ou uma linha ocupada demasiado tempo.
 - **Não foram testados** a autenticação, a autorização, a titularidade nem o RLS reais. A função não verifica de quem é a oferta.
 
-## Decisão experimental (D44)
+## Decisão experimental (D44 e D46)
 
-> **Decisão experimental não é ato comercial.** Serve só para provar a transação. Não aprova a oferta, não tem estado, não identifica quem decidiu e não autoriza publicação, geração, faturação nem pagamento na entrega. O ato real (`atos_oferta`) pertence à migração 1, que não está autorizada.
+> **Decisão experimental não é ato comercial.** Serve só para provar a transação. Não aprova a oferta, não tem estado e não autoriza publicação, geração, faturação nem pagamento na entrega. O ato real (`atos_oferta`) pertence à migração 1, que não está autorizada.
 
 Está em `testes.sql`, no esquema `prototipo_testes`, e não em `contador.sql`: é um apoio de teste, não estrutura a migrar.
 
-**Tabela `prototipo_testes.decisoes_experimentais`:** `id`, `chave_idempotencia` (única), `oferta_id`, `produto_id`, `revisao_oferta`, `revisao_produto` e `criada_em` (relógio da base). A aplicação fictícia só a pode ler: quem grava é a função.
+**Tabela `prototipo_testes.decisoes_experimentais`:** `id`, `user_id`, `chave_idempotencia` (única **por utilizador**), `oferta_id`, `produto_id`, `revisao_oferta`, `revisao_produto` e `criada_em` (relógio da base). Quem grava é a função; cada conta só lê as suas decisões.
 
 ```sql
 prototipo_testes.decidir_experimental(
@@ -144,6 +146,8 @@ prototipo_testes.decidir_experimental(
 ) returns table (resultado text, decisao_id bigint, decidida_em timestamptz)
 ```
 
+O utilizador **não é um parâmetro**: vem da ligação (ver "Isolamento por utilizador").
+
 ### Contrato de idempotência
 
 | Resultado | Quando | Grava? |
@@ -151,7 +155,8 @@ prototipo_testes.decidir_experimental(
 | `GRAVADA` | Chave nova e par atual | Sim, uma vez |
 | `REPETIDA` | Mesma chave e mesmos dados | Não; devolve o `id` e a data do registo anterior |
 | `CHAVE_REUTILIZADA` | Mesma chave com outros dados | Não |
-| `PAR_RECUSADO` | O par não é o atual, ou não foi possível bloqueá-lo | Não |
+| `PAR_RECUSADO` | O par não é o atual, não existe, é de outra conta ou não foi possível bloqueá-lo. Não diz qual | Não |
+| `SEM_IDENTIDADE` | A ligação não tem conta | Não |
 | `CHAVE_OCUPADA` | Outro pedido com a mesma chave não terminou em 2 s | Não; pode repetir-se |
 
 Uma chave nula ou vazia dá erro (`23502` ou `23514`).
@@ -160,14 +165,45 @@ Uma chave nula ou vazia dá erro (`23502` ou `23514`).
 
 ### Garantia transacional e ordem dos bloqueios
 
-1. **Chave:** `pg_advisory_xact_lock`, com espera máxima de 2 s.
-2. **Procura da chave:** se já existir, compara todos os dados e termina.
-3. **Produto e oferta:** `validar_par_revisoes`, com a estratégia da D42.
+1. **Chave:** `pg_advisory_xact_lock` sobre utilizador + chave, com espera máxima de 2 s. Contas diferentes com a mesma chave não esperam uma pela outra.
+2. **Procura da chave**, só entre as decisões do utilizador: se já existir, compara todos os dados e termina.
+3. **Dono, produto e oferta:** confirma o dono sem bloquear, corre `validar_par_revisoes` (estratégia da D42) e confirma outra vez o dono, já com as linhas bloqueadas.
 4. **Gravação**, ainda com as linhas bloqueadas. Uma edição que chegue entre a validação e a gravação espera (DC07).
 
 A função não faz `commit` nem `rollback`. Os bloqueios só acabam com a transação de quem a chama: ou fica tudo, ou não fica nada.
 
 **Porque não basta o `UNIQUE`.** Medido na D44: sem o passo 1, um pedido repetido espera no `UNIQUE` já com a oferta e o produto bloqueados. Se a primeira transação editar a oferta antes de terminar, há bloqueio mútuo (`deadlock detected`). Com o passo 1, quem espera pela chave não segura nenhuma linha. O `UNIQUE` fica como última defesa.
+
+## Isolamento por utilizador (D46)
+
+### Identidade simulada
+
+A conta é a do papel com que a ligação foi aberta (`session_user`), procurada em `prototipo_testes.contas`, que só o dono da estrutura lê e altera. Há duas contas fictícias (`prototipo_ana` e `prototipo_rui`), uma para os testes anteriores (`prototipo_app`) e um papel sem conta.
+
+**Porque não uma variável de sessão:** qualquer ligação a pode mudar com `set_config`. O ensaio U09 fá-lo e confirma que a identidade não muda.
+
+**Limites de confiança.** O isolamento vale dentro da base, a partir de uma ligação já aberta. Não protege contra:
+- **quem abre a ligação:** aqui o servidor aceita qualquer papel sem palavra-passe (`-A trust`). Autenticar é outro problema e não foi testado;
+- **administradores da base.**
+
+### Titularidade
+
+- **Ofertas e produtos:** pelo `user_id` que as tabelas fictícias já tinham, tal como as do projeto. `contador.sql` não mudou.
+- **Decisões:** `user_id` preenchido pela função.
+- **Os dois têm de ser do utilizador.** Uma oferta sua ligada a um produto alheio é recusada.
+- **O dono é visto duas vezes.** Antes de bloquear, para nunca esperar por linhas de outra conta: a demora denunciava que existem. Depois de bloquear, porque o dono pode mudar durante a espera sem mudar as revisões.
+
+O RLS usado nos ensaios U imita as regras do projeto. **Não valida o RLS do Supabase.**
+
+### Diferenças face ao Supabase
+
+| Aqui | No projeto |
+|---|---|
+| Um papel da base por conta | Um só papel (`authenticated`) para todas as contas |
+| Identidade em `session_user` | Identidade no JWT, lida por `auth.uid()` |
+| A função descobre o utilizador | As funções do servidor (`privado.*`) correm com `service_role`, sem `auth.uid()`, e recebem `p_user_id` das claims verificadas pelo servidor |
+
+Por isso, **`session_user` não pode ser copiado para a migração 1**. O que se aproveita é o resto: chave por utilizador, bloqueio por utilizador, dono visto duas vezes e recusas iguais.
 
 ## Estratégia de proteção
 
@@ -181,9 +217,9 @@ Regras dos contadores, iguais nos dois.
 
 ## Resultados
 
-PostgreSQL 16.16, em 28/12/2026: **265 verificações, todas aprovadas** (56 da oferta, 63 do produto e do par, 60 da validação, 86 da decisão experimental).
+PostgreSQL 16.16, em 28/12/2026: **316 verificações, todas aprovadas** (56 da oferta, 63 do produto e do par, 60 da validação, 86 da decisão experimental, 51 do isolamento).
 
-### Oferta (D38, repetida na D40, D42 e D44 sem alterações)
+### Oferta (D38, repetida até à D46 sem alterações)
 
 | Ensaio | Resultado |
 |---|---|
@@ -204,7 +240,7 @@ PostgreSQL 16.16, em 28/12/2026: **265 verificações, todas aprovadas** (56 da 
 | C02 A primeira faz rollback | +1 |
 | C03 `repeatable read` | A segunda falha com `40001`; +1 |
 
-### Produto e par de revisões (D40, repetido na D42 e D44 sem alterações)
+### Produto e par de revisões (D40, repetido até à D46 sem alterações)
 
 | Ensaio | Resultado |
 |---|---|
@@ -224,9 +260,9 @@ PostgreSQL 16.16, em 28/12/2026: **265 verificações, todas aprovadas** (56 da 
 | CP01 a CP03 Duas transações no mesmo produto | Como C01 a C03: sem somas perdidas |
 | CP04 Editar a oferta com o produto em edição | Aceite sem esperar; +1 em cada |
 
-Os ensaios I, CP04, V, VC, A, D e DC correm com a chave estrangeira de `ofertas` para `produtos`, como no projeto. É criada em `testes.sql` e retirada no fim.
+Os ensaios I, CP04, V, VC, A, D, DC e U correm com a chave estrangeira de `ofertas` para `produtos`, como no projeto. É criada em `testes.sql` e retirada no fim.
 
-### Validação do par (D42, repetida na D44 sem alterações)
+### Validação do par (D42, repetida até à D46 sem alterações)
 
 Os ensaios C01 a C06 do pedido chamam-se aqui VC01 a VC06, porque C01 a C03 já existiam.
 
@@ -249,7 +285,9 @@ Os ensaios C01 a C06 do pedido chamam-se aqui VC01 a VC06, porque C01 a C03 já 
 | VC09 Produto apagado durante a validação | `RECUSADO` |
 | VC10 Linha sempre ocupada | `RECUSADO`, em menos de 13 s |
 
-### Decisão experimental (D44)
+### Decisão experimental (D44, repetida na D46)
+
+Na D46, os ensaios e os resultados esperados ficaram iguais. Mudou o que está por baixo: a tabela e a função passaram a ter utilizador, e os ensaios correm com a conta de `prototipo_app`.
 
 Os ensaios C01 a C06 do pedido chamam-se aqui DC01 a DC06.
 
@@ -278,10 +316,26 @@ Os ensaios C01 a C06 do pedido chamam-se aqui DC01 a DC06.
 | DC07 Edição entre a validação e a gravação | A edição espera |
 | DC08 `repeatable read` com a chave já gravada | Erro `23505`; sem duplicados |
 
+### Isolamento por utilizador (D46)
+
+| Ensaio | Resultado |
+|---|---|
+| U01 Mesma chave, duas contas | Duas decisões independentes |
+| U02 Oferta e produto de outra conta, com as revisões certas | `PAR_RECUSADO`; nada gravado |
+| U03 Oferta própria com produto alheio, e o contrário | `PAR_RECUSADO`; nada gravado |
+| U04 e U05 Alheio ou inexistente | Respostas iguais; nunca espera por linhas alheias |
+| U06 Sem conta | `SEM_IDENTIDADE`; nada gravado |
+| U07 Repetir o pedido de outra conta | Recusado; cada um só recebe o seu `id` |
+| U08 Mesma chave ao mesmo tempo, duas contas | Sem espera |
+| U09 Falsificar a identidade (sessão, papel, nova ligação, contas, função, nome do papel, variáveis) | Recusado ou sem efeito |
+| U10 A mesma conta repete ao mesmo tempo | Uma decisão |
+| U11 A oferta muda de dono durante a espera | `PAR_RECUSADO` |
+| U12 Mudar donos, decisões, funções ou RLS; ler decisões alheias | Recusado, sem linhas alteradas nem lidas |
+
 ### Ensaios de carga à parte, fora de `testes.sql`
 
+- **Isolamento (D46):** 15 s com 12 ligações de duas contas, com chaves comuns e tentativas sobre ofertas alheias com as revisões certas. Em 33 986 pedidos, 3681 decisões; 1158 chaves usadas pelas duas contas; 0 decisões sobre ofertas alheias, 0 duplicadas, 0 bloqueios mútuos, 0 erros.
 - **Decisão experimental (D44):** duas rondas de 12 s com 12 ligações, a decidir, repetir, editar nas duas ordens e trocar produtos. Em 45 361 pedidos, 2612 decisões, cada uma com chave própria e relida dentro da transação: 0 duplicadas, 0 obsoletas, 0 bloqueios mútuos, 0 erros.
-
 - **Validação (D42):** duas rondas de 12 s com 12 ligações, a editar nas duas ordens e a trocar produtos. Em 31 486 validações, 12 781 aceites, todas relidas dentro da transação: 0 aceites falsos, 0 bloqueios mútuos, 0 erros.
 - **Contador (D40):** 8 ligações e 2000 alterações na mesma oferta (só a oferta), com o contador a passar de 1 para 2001.
 
@@ -299,9 +353,11 @@ Os ensaios C01 a C06 do pedido chamam-se aqui DC01 a DC06.
 10. **A função só evita os seus próprios bloqueios mútuos.** Duas edições que mexam na oferta e no produto por ordens contrárias podem bloquear-se entre si, e quem validar várias ofertas na mesma transação também.
     O mesmo pode acontecer se duas transações decidirem sobre a mesma oferta e **depois** a editarem: quem grava uma decisão não deve editar a oferta nem o produto na mesma transação.
 11. **As decisões não protegem a oferta nem o produto:** a tabela experimental não tem chaves estrangeiras, e ambos podem ser apagados depois.
-12. **Falta a titularidade.** A chave de idempotência é global e a função não sabe quem pede. No ato real, a chave tem de ser única **por utilizador** e o dono verificado antes de devolver um registo antigo; sem isso, uma chave repetida podia mostrar a decisão de outra conta.
-13. **A função corre com os direitos do dono da estrutura** (`security definer`). No projeto real, quem a pode chamar é uma decisão de segurança por tomar.
-14. **Não verificado:** comportamento no Supabase, com RLS, contas reais, dados existentes e a versão de PostgreSQL do projeto.
+12. **A identidade é simulada** (ver "Diferenças face ao Supabase"). A autenticação, os JWT e o RLS reais não foram testados.
+13. **Fugas pequenas de informação que ficam:** o `id` das decisões é sequencial e deixa estimar quantas existem no total (no ato real, usar `uuid`); e criar uma oferta ou um produto com um `id` já usado por outra conta dá erro de chave repetida, porque o `id` é único em toda a tabela. No projeto, a chave das duas tabelas também é só o `id`.
+14. **O bloqueio da chave é consultivo:** quem puder correr SQL à vontade pode ocupar a chave de outra conta e atrasá-la. Não lê nem grava nada dela.
+15. **A função corre com os direitos do dono da estrutura** (`security definer`). No projeto real, quem a pode chamar é uma decisão de segurança por tomar.
+16. **Não verificado:** comportamento no Supabase, com RLS, contas reais, dados existentes e a versão de PostgreSQL do projeto.
 
 ## Dependências da migração 1
 
@@ -309,7 +365,8 @@ Os ensaios C01 a C06 do pedido chamam-se aqui DC01 a DC06.
 - Os dois contadores, criados desde o início.
 - Contrato de entrega (20.13) na lista de campos, desde a criação das colunas.
 - `atos_oferta`, com a ligação que impede apagar e com a gravação fechada (T1 e T1.1).
-- Validação do par e gravação do ato na mesma transação (D44), com verificação do dono e chave de idempotência por utilizador.
+- Validação do par e gravação do ato na mesma transação (D44), com verificação do dono e chave de idempotência por utilizador (D46).
+- Decidir de onde vem o utilizador: sessão (`auth.uid()`) ou `p_user_id` passado pelo servidor, como nas funções `privado.*`.
 - Decidir se cada ato guarda uma ou duas revisões (22.3). Este protótipo mostra que o par funciona, mas não decide.
 - Decidir se um valor falso no `INSERT` é ignorado, como aqui, ou recusado. A 21.6 propõe ignorá-lo sempre; este protótipo recusa-o no `UPDATE`, para a tentativa não passar em silêncio.
 - Ensaio na base de testes antes de qualquer outra.
