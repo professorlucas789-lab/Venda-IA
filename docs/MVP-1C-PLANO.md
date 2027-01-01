@@ -2777,3 +2777,204 @@ A ficha diz "cada **venda** dá prejuízo" (`ficha-oferta.tsx:90`), mas o valor 
 | Restantes pendências | Como na 22.8 |
 
 O PRD-V2, o roadmap, os contratos MVP-1A e MVP-1B e o `CLAUDE.md` não mudam.
+
+---
+
+## 24. Deliberação formal DF-1 a DF-5 — Novo funil comercial
+
+> **DECISÕES: DF-1 A DF-5. ESTADO: APROVADAS PELO PROPRIETÁRIO DO PROJETO. DATA: 01/01/2027.**
+> **Natureza:** aprovação de requisitos e de direção arquitetural. **Não autoriza implementação:** nem código, SQL, migrações, RLS, alteração de contratos, páginas, formulários, pagamentos, commit, push ou publicação. Cada etapa exige Micro-PRD e autorização próprios.
+> **Leitura do documento:** as secções 1 a 23 ficam intactas, como histórico. Os estados "PENDENTE" das DF na secção 23 e as sequências sugeridas na 23.3 e na 23.8 são **substituídos por esta secção**. O restante detalhe da secção 23 é referência de trabalho.
+> **Nada foi implementado nem testado.**
+
+### 24.1 DF-1: página de vendas própria com formulário mínimo — APROVADA
+
+**Sequência aprovada:**
+
+| Passo | Conteúdo | Condição |
+|---|---|---|
+| A | Piloto com página externa | Segurança e proteção de dados, segundo a DF-5 |
+| B | Página nativa mínima | Em paralelo ao **início** da MVP-2 |
+| C | Formulário protegido para recolha de pedidos | DF-5 cumprida |
+| D | Integração progressiva com a gestão de pedidos | Registo de pedidos da MVP-2 |
+
+- **Não é preciso concluir a MVP-2** para iniciar a P4 mínima.
+- O checkout com pagamento online continua dependente da decisão **D7**.
+
+### 24.2 DF-2: WhatsApp opcional — APROVADA
+
+1. O WhatsApp deixa de ser um destino obrigatório e passa a **canal opcional de apoio**.
+2. Cada oferta deve ter **pelo menos um destino de conversão válido**.
+3. O destino é escolhido ou configurado **por oferta**.
+
+**Destinos candidatos:** página de vendas, formulário de pedido e WhatsApp, quando configurado.
+
+**Ordem de compatibilidade obrigatória:** a aplicação aceita a ausência de WhatsApp **antes** de se remover o `NOT NULL` da base. As dependências estão na 23.4.
+
+**Limites:** a restrição da base e os contratos da IA não mudam nesta etapa.
+
+**Por definir no desenho:** o que torna um destino "válido". Hoje, o WhatsApp é o único destino que a aplicação suporta.
+
+### 24.3 DF-3: modalidades de pagamento na oferta — APROVADA
+
+A oferta deve declarar as modalidades **efetivamente disponibilizadas**:
+- pagamento na entrega (COD);
+- pagamento antecipado;
+- captação de lead sem pagamento.
+
+**Regras aprovadas:**
+1. "Sem COD" **não significa** "pagamento antecipado".
+2. Uma oferta pode admitir mais de uma modalidade, quando tecnicamente suportada.
+3. **Modalidade de pagamento** (como se paga) é diferente de **objetivo de conversão** (o que se pede ao visitante).
+4. As modalidades que alterem condições comerciais são **informação material**.
+
+**Consequências para a implementação futura:**
+
+| Consequência | Ligação |
+|---|---|
+| Entram no contador de revisão material da oferta | 15.1, 21.6 |
+| Uma alteração relevante invalida a aprovação anterior | CF-A-06 |
+| A → B → A não restaura a aprovação | CF-A-07 |
+| São validadas no servidor | CF-A-10 |
+
+**O COD por zona (20.5) fica preservado.** Falta definir como se articula com esta declaração (20.13, ponto 4).
+
+**Ponto técnico:** hoje as ofertas são gravadas do navegador diretamente na base (20.3). A validação no servidor não dispensa a da base.
+
+**Não definido:** esquema SQL definitivo, enumerações técnicas finais, prestador de pagamento, taxas financeiras e regras de liquidação.
+
+**Por definir no desenho:** "captação de lead sem pagamento" descreve mais um objetivo do que uma forma de pagar. Falta decidir como se representa sem misturar os dois conceitos da regra 3.
+
+### 24.4 DF-4: revisão do CPA máximo — APROVADA
+
+O cálculo deve passar a considerar as diferenças entre modalidades e os custos reais. O modelo futuro avalia, quando aplicável:
+
+| Grupo | Elementos |
+|---|---|
+| Custos | Produto, quantidade, entrega, entregas falhadas, taxas de pagamento, comissões e reembolsos |
+| Taxas de passagem | Entrega efetiva, lead para pedido e pedido para venda paga |
+
+**Quatro métricas que não são equivalentes:**
+
+| Métrica | Significado |
+|---|---|
+| **LEAD** | Contacto deixado |
+| **PEDIDO** | Intenção de compra registada |
+| **VENDA PAGA** | Pagamento recebido |
+| **VENDA ENTREGUE** | Produto recebido ou acesso concedido ao cliente |
+
+No pagamento antecipado, uma venda pode estar paga e ainda não entregue.
+
+**Limites:**
+- **Nenhuma percentagem nova** é fixada sem dados ou decisão específica.
+- **As fórmulas existentes não mudam** nesta etapa.
+- A fórmula atual **não deve ser apresentada como adequada a todas as modalidades**. O que lhe falta está na 23.6.
+
+### 24.5 DF-5: minimização de dados pessoais — APROVADA
+
+**Nenhum formulário público de recolha de dados pessoais pode ser disponibilizado antes da definição e validação destes oito requisitos:**
+
+| # | Requisito | Estado |
+|---|---|---|
+| 1 | Dados estritamente necessários | POR DEFINIR |
+| 2 | Finalidade do tratamento | POR DEFINIR |
+| 3 | Base legal e consentimento, quando aplicável | POR DEFINIR |
+| 4 | Medidas de segurança | POR DEFINIR |
+| 5 | Prazo de retenção | POR DEFINIR |
+| 6 | Procedimentos de eliminação | POR DEFINIR |
+| 7 | Controlo de acesso administrativo | POR DEFINIR |
+| 8 | Verificação jurídica aplicável em Angola | **POR FAZER** |
+
+**Aplica-se** à página nativa, ao formulário próprio, ao **piloto externo** e às integrações de terceiros.
+
+A aprovação da DF-5 aprova a **condição**, não o seu cumprimento: nenhum dos oito requisitos está cumprido. Este documento não indica prazos legais.
+
+### 24.6 Impacto na CF-A
+
+**A CF-A permanece APROVADA e por implementar.**
+
+| Princípio | Estado |
+|---|---|
+| Os dados declarativos ficam na oferta | Mantém-se |
+| As aprovações derivam de atos persistidos e validados pelo servidor | Mantém-se |
+| Contadores independentes da oferta e do produto | Mantém-se |
+| Par de revisões | Preservado |
+| Idempotência e titularidade | Preservadas |
+| A → B → A não restaura uma aprovação antiga | Mantém-se |
+
+Os contadores, o par de revisões, a idempotência e a titularidade só foram ensaiados em protótipos locais (D38 a D46), com identidade simulada.
+
+**A DF-3 acrescenta requisitos materiais futuros à oferta.** Os protótipos não mudam e não cobrem as modalidades de pagamento.
+
+### 24.7 Impacto na migração 1
+
+**A migração 1 permanece NÃO AUTORIZADA.** O desenho final deve considerar:
+
+| Elemento | Ligação |
+|---|---|
+| Modalidades de pagamento | DF-3 |
+| Revisão material da oferta | 15.1 |
+| Compatibilidade com o COD atual e por zona | 20.5, 20.6, 20.13 |
+| Regras de T1 e T1.1 | 17 |
+| Par de revisões | 22.3 |
+| Atos e aprovações | 17.1, 22 |
+| Proteção dos identificadores | Protótipos D38 a D46 |
+| Regras de autorização | 22.3 |
+
+- O WhatsApp opcional pode usar **migração própria**.
+- Página, formulário, pedidos e checkout **não são incluídos automaticamente** na migração 1.
+
+### 24.8 Orientação de roadmap aprovada
+
+| Ordem | Etapa | Conteúdo | Condição |
+|---|---|---|---|
+| 1 | **MVP-1C** | Concluir a integridade comercial e a aprovação de ofertas | Autorizações próprias |
+| — | **Piloto externo** | Testar o funil com página externa | **Só depois dos requisitos da DF-5** |
+| 2 | **Início da MVP-2** | Gestão de pedidos e resultados, com a página nativa mínima em paralelo | Autorização própria |
+| 2 | **P4** | Antecipação **parcial**, autorizada só em planeamento | Formulário sujeito à DF-5 |
+| 3 | **P7** | Pagamento online | Decisão D7 |
+
+Nenhuma destas etapas foi iniciada.
+
+### 24.9 Conflitos com outros documentos (identificados, não corrigidos)
+
+| Documento | O que diz | Conflito |
+|---|---|---|
+| `PRD-V2.md`, 13.3 e 14 | P4 depois do MVP; âmbito do MVP fechado a 12/12/2026 | DF-1 antecipa parte da P4 |
+| `PRD-V2.md`, 10 (P4) | Preservar as fórmulas de `analise.ts` e `oferta.ts` | DF-4 prevê revê-las |
+| `PRD-V2.md`, 12 (D6) | Página própria ou externa em aberto | DF-1 escolhe página própria, com piloto externo. Falta registá-lo no PRD |
+| `PRD-MVP.md`, 5.2 | Uma só fórmula do CPA para físicos e suplementos | DF-4 |
+| `CLAUDE.md` | Venda por Meta Ads → WhatsApp; número de WhatsApp em cada oferta | Novo funil e DF-2 |
+| `MVP-1A-CONTRATO.md` | A mensagem de WhatsApp é obrigatória nos textos | A rever só se a DF-2 o exigir |
+
+Esta secção regista a decisão mais recente. Até esses documentos serem atualizados, com autorização própria, devem ser lidos com esta ressalva. O código segue o comportamento atual.
+
+### 24.10 Riscos remanescentes
+
+1. **Confundir aprovado com feito:** nenhuma DF está implementada.
+2. **Piloto externo:** fica parado até a DF-5 estar cumprida, incluindo a verificação jurídica.
+3. **CPA:** o valor atual continua a ignorar a modalidade de pagamento.
+4. **Trabalho paralelo:** a página e a gestão de pedidos ao mesmo tempo aumentam a carga e o risco de atraso.
+5. **NÃO VERIFICADO:** taxas de entrega reais, zonas de COD, meios de pagamento disponíveis e lei aplicável.
+
+### 24.11 Estado depois da deliberação
+
+| Item | Estado |
+|---|---|
+| CF-A | **APROVADA, NÃO IMPLEMENTADA** |
+| DF-1 a DF-5 | **APROVADAS, NÃO IMPLEMENTADAS** |
+| T1 e T1.1 | **APROVADAS COM LIMITES** |
+| T1.2 | PENDENTE |
+| T2.1 a T2.9 | **APROVADAS COM LIMITES** |
+| T3 a T5 | PENDENTES |
+| Pontos 1, 2, 4 e 5 da 20.13 | PENDENTES |
+| D-1C-10 a D-1C-14 | PENDENTES |
+| H4 e H5 | PENDENTES |
+| D7 | PENDENTE |
+| Política de retenção e exclusão de contas | PENDENTE |
+| MVP-1C1 | **AINDA NÃO APROVADA** |
+| MVP-1C2 e MVP-1C3 | **NÃO AUTORIZADAS** |
+| Migrações 1 e 2 | **NÃO AUTORIZADAS** |
+| Cobertura real do COD | **NÃO CONFIRMADA** |
+
+Os ficheiros do PRD, os contratos e o `CLAUDE.md` não mudam.
